@@ -129,6 +129,13 @@ export function selectionIn(root, doc, max) {
     return { text, start: { node, offset } };
 }
 
+/** The child of `root` holding `node` (its message), else null. */
+export function messageOf(node, root) {
+    let n = node;
+    while (n && n.parentNode !== root) n = n.parentNode;
+    return n || null;
+}
+
 export function isTextField(el) {
     if (!el) return false;
     if (el.isContentEditable) return true;

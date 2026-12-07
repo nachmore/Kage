@@ -505,6 +505,23 @@ describe('F4: the transcript changing under the bar', () => {
         expect(scrolled).toHaveBeenCalledTimes(1);
     });
 
+    it('a reply re-rendered in place keeps the index when every match was in it', async () => {
+        const fb = makeBar();
+        addMessage('<p>what is a kiwi?</p>');
+        const reply = addMessage('<p>bird bird bird bird bird</p>');
+        fb.open();
+        type('bird');
+        press($('chatFindInput'), { key: 'Enter' });
+        press($('chatFindInput'), { key: 'Enter' });
+        expect(counter()).toBe('3 of 5');
+        const scrolled = vi.spyOn(fb, '_scrollTo');
+        // The final render rebuilds the whole message body: every old node goes.
+        reply.querySelector('.message-content').innerHTML = '<p>bird bird <em>bird</em> bird bird</p>';
+        await settle();
+        expect(counter()).toBe('3 of 5');
+        expect(scrolled).not.toHaveBeenCalled();
+    });
+
     it('a session switch or New Chat clears and searches again', async () => {
         const fb = makeBar();
         addMessage('<p>lemon</p>');

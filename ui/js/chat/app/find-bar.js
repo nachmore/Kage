@@ -42,6 +42,7 @@ import {
     foldEarlierItems,
     isTextField,
     letterOf,
+    messageOf,
     scrollMatchIntoView,
     selectionIn,
     visibleRectOf,
@@ -398,9 +399,12 @@ export class ChatFindBar {
         let current;
         if (pick) current = pick(matches);
         else if (mode === 'live') {
-            // Where the old matches are all gone (another session, New
-            // Chat), their index means nothing here.
-            const kept = this._matches.some((m) => m.startNode.isConnected);
+            // Where the current match's message and every old match are
+            // gone (another session, New Chat), the old index means nothing
+            // here; a message re-rendered in place keeps its element.
+            const kept =
+                this._anchor?.message?.parentNode === this.root ||
+                this._matches.some((m) => m.startNode.isConnected);
             current = this._sameMatch(matches, prev, from, kept ? oldIndex : -1);
         } else current = this._matchFrom(matches, from);
         this._matches = matches;
@@ -467,7 +471,7 @@ export class ChatFindBar {
 
     _keepAnchor() {
         const m = this._matches[this._current];
-        if (m) this._anchor = matchStart(m);
+        if (m) this._anchor = { ...matchStart(m), message: messageOf(m.startNode, this.root) };
     }
 
     /**
