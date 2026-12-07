@@ -79,6 +79,11 @@ export class HotkeySettingsModule extends SettingsModule {
                 t('settings.hotkey.scope.chat_window')
             ) +
             this.shortcutRow(
+                platformKeyLabel('Ctrl+F'),
+                t('settings.hotkey.shortcut.find_in_chat.action'),
+                t('settings.hotkey.scope.chat_window')
+            ) +
+            this.shortcutRow(
                 platformKeyLabel('Ctrl+W'),
                 t('settings.hotkey.shortcut.close_window.action'),
                 t('settings.hotkey.scope.all_windows')

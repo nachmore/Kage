@@ -869,6 +869,10 @@
     "message": "New session",
     "description": "Shortcut reference — Ctrl+N"
   },
+  "settings.hotkey.shortcut.find_in_chat.action": {
+    "message": "Find in the conversation",
+    "description": "Shortcut reference — Ctrl+F"
+  },
   "settings.hotkey.shortcut.close_window.action": {
     "message": "Close / hide window",
     "description": "Shortcut reference — Ctrl+W"
@@ -1348,6 +1352,46 @@
   "chat.header.export_title": {
     "message": "Export this chat as Markdown",
     "description": "Tooltip / aria-label on the export button"
+  },
+  "chat.find.button_title": {
+    "message": "Find in chat ({shortcut})",
+    "description": "Tooltip / aria-label on the chat header's find button; {shortcut} is its key (Ctrl+F, ⌘F on a Mac)"
+  },
+  "chat.find.input_label": {
+    "message": "Find in chat",
+    "description": "Placeholder and accessible name of the find bar's text field (and of the bar)"
+  },
+  "chat.find.previous": {
+    "message": "Previous match ({shortcut})",
+    "description": "Tooltip / aria-label on the find bar's up-arrow button; {shortcut} is its key"
+  },
+  "chat.find.next": {
+    "message": "Next match ({shortcut})",
+    "description": "Tooltip / aria-label on the find bar's down-arrow button; {shortcut} is its key"
+  },
+  "chat.find.match_case": {
+    "message": "Match case",
+    "description": "Tooltip / aria-label on the find bar's Aa toggle: matches must have the same upper / lower case"
+  },
+  "chat.find.close": {
+    "message": "Close ({shortcut})",
+    "description": "Tooltip / aria-label on the find bar's close button; {shortcut} is Esc"
+  },
+  "chat.find.count": {
+    "message": "{current} of {total}",
+    "description": "Find bar counter: which match is shown and how many there are, e.g. \"3 of 12\""
+  },
+  "chat.find.count_capped": {
+    "message": "{current} of {total}+",
+    "description": "Find bar counter when there are more matches than are counted, e.g. \"3 of 1000+\""
+  },
+  "chat.find.no_results": {
+    "message": "No results",
+    "description": "Find bar counter when nothing matches"
+  },
+  "chat.find.earlier": {
+    "message": "More in earlier messages",
+    "description": "Link in the find bar when a long chat's earlier messages, not shown yet, match too; clicking shows them and goes to their matches"
   },
   "chat.header.connection_checking": {
     "message": "Checking…",

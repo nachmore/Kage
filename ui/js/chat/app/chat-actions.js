@@ -412,6 +412,9 @@ export function createChatActionsMixin(dependencies) {
             // Smooth is reserved for discrete jumps (send, final render).
             const behavior = this.isWaitingForResponse ? 'auto' : 'smooth';
             requestAnimationFrame(() => {
+                // The user (or find in chat) scrolled away before the frame:
+                // their position wins, as it does for calls after it.
+                if (!force && this._autoScrollEnabled === false) return;
                 area.scrollTo({ top: area.scrollHeight, behavior });
             });
         }
@@ -425,18 +428,23 @@ export function createChatActionsMixin(dependencies) {
             if (!area || this._scrollTrackingBound) return;
             this._scrollTrackingBound = true;
             this._autoScrollEnabled = true;
+            area.addEventListener('scroll', () => this._syncAutoScroll(), { passive: true });
+        }
+
+        /**
+         * Stick to the bottom while the transcript is scrolled to it, as a
+         * scroll does. Find in chat calls it right after scrolling to a
+         * match, so a reply streaming in doesn't pull the view back down
+         * before the scroll event arrives.
+         */
+        _syncAutoScroll() {
+            const area = this.elements.messagesArea;
+            if (!area) return;
             // Threshold in px: treat "within ~a line or two of the bottom" as
             // still-at-bottom so a stray pixel doesn't disable auto-scroll.
             const BOTTOM_THRESHOLD = 60;
-            area.addEventListener(
-                'scroll',
-                () => {
-                    const distanceFromBottom =
-                        area.scrollHeight - area.scrollTop - area.clientHeight;
-                    this._autoScrollEnabled = distanceFromBottom <= BOTTOM_THRESHOLD;
-                },
-                { passive: true }
-            );
+            const distanceFromBottom = area.scrollHeight - area.scrollTop - area.clientHeight;
+            this._autoScrollEnabled = distanceFromBottom <= BOTTOM_THRESHOLD;
         }
 
         convertFileSrc(path) {

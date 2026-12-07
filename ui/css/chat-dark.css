@@ -192,6 +192,22 @@ body.dark-theme .chat-header-title-input {
     border-color: var(--kage-accent);
 }
 
+/* Find in chat: a deeper shadow on the dark surface, and a dimmer yellow
+   for every match so light text stays readable over it (the current match
+   keeps its solid amber with dark text). */
+body.dark-theme .chat-find-bar {
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+body.dark-theme ::highlight(kage-find) {
+    background-color: rgba(250, 204, 21, 0.3);
+}
+body.dark-theme mark.kage-find-mark {
+    background-color: rgba(250, 204, 21, 0.3);
+}
+body.dark-theme mark.kage-find-mark.kage-find-current {
+    background-color: #f59e0b;
+}
+
 /* Suggestion dark theme handled by shared-components.css */
 
 body.dark-theme .chat-suggestions {

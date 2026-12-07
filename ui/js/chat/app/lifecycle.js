@@ -512,6 +512,9 @@ export function createLifecycleMixin(dependencies) {
                 this.exportChatAsMarkdown()
             );
 
+            // Find in chat: the header's magnifier, Ctrl+F / ⌘F (app/find-bar.js).
+            this._setupFindBar();
+
             // Double-click header title to rename session
             this.elements.chatHeaderTitle.addEventListener('dblclick', () => this.startTitleEdit());
             this.elements.chatHeaderTitleInput.addEventListener('blur', () =>

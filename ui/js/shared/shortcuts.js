@@ -66,10 +66,12 @@ export function isLinux() {
  * bindings that happen to leak through.
  *
  * @param {KeyboardEvent} e
+ * @param {boolean} [mac] the platform (default: this one); for callers
+ *   that are told it, such as tests
  * @returns {boolean}
  */
-export function cmdOrCtrlPressed(e) {
-    return isMac() ? e.ctrlKey || e.metaKey : e.ctrlKey;
+export function cmdOrCtrlPressed(e, mac = isMac()) {
+    return mac ? e.ctrlKey || e.metaKey : e.ctrlKey;
 }
 
 /**
@@ -84,10 +86,11 @@ export function cmdOrCtrlPressed(e) {
  * or "Option+" that a user may have typed.
  *
  * @param {string} label
+ * @param {boolean} [mac] the platform (default: this one)
  * @returns {string}
  */
-export function platformKeyLabel(label) {
-    if (!isMac()) return label;
+export function platformKeyLabel(label, mac = isMac()) {
+    if (!mac) return label;
     return label
         .split('+')
         .map((part) => {

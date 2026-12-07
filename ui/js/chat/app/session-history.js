@@ -642,30 +642,64 @@ export function createSessionHistoryMixin(dependencies) {
             const btn = document.createElement('button');
             btn.className = 'load-earlier-btn';
             btn.textContent = t('chat.transcript.load_earlier', { count: hiddenItems.length });
-            btn.addEventListener('click', () => {
-                btn.remove();
-                // Render into a detached holder (the render helpers append to
-                // this.elements.messagesArea, so point it at the holder for
-                // the duration), then prepend the results in order.
-                const holder = document.createElement('div');
-                const prevMessages = this.messages;
-                this.messages = [];
-                this.elements.messagesArea = holder;
-                try {
-                    for (const item of hiddenItems) {
-                        this._renderQueueItem(item);
-                    }
-                } finally {
-                    this.elements.messagesArea = area;
-                }
-                // Keep this.messages in transcript order.
-                this.messages = [...this.messages, ...prevMessages];
-                const prevScrollHeight = area.scrollHeight;
-                area.prepend(...holder.childNodes);
-                // Hold the viewport on the message the user was looking at.
-                area.scrollTop += area.scrollHeight - prevScrollHeight;
-            });
+            const earlier = { items: hiddenItems, button: btn, area };
+            btn.addEventListener('click', () => this._renderEarlierMessages(earlier));
+            this._earlierHistory = earlier;
             area.appendChild(btn);
+        }
+
+        /**
+         * The transcript's unrendered head (`{ items }`, render queue items
+         * with `type` and `text`) while its "load earlier" button is on
+         * screen, else null. Find in chat counts its matches.
+         */
+        earlierHistory() {
+            const earlier = this._earlierHistory;
+            if (!earlier?.button.isConnected) return null;
+            if (earlier.button.parentNode !== this.elements.messagesArea) return null;
+            return earlier;
+        }
+
+        /**
+         * Render the transcript's unrendered head now, as its button does.
+         * Returns whether there was one.
+         */
+        loadEarlierMessages() {
+            const earlier = this.earlierHistory();
+            if (!earlier) return false;
+            this._renderEarlierMessages(earlier);
+            return true;
+        }
+
+        /**
+         * Render `earlier`'s items above the existing ones, preserving the
+         * scroll position.
+         */
+        _renderEarlierMessages(earlier) {
+            const { items, button, area } = earlier;
+            if (!button.isConnected) return;
+            button.remove();
+            if (this._earlierHistory === earlier) this._earlierHistory = null;
+            // Render into a detached holder (the render helpers append to
+            // this.elements.messagesArea, so point it at the holder for
+            // the duration), then prepend the results in order.
+            const holder = document.createElement('div');
+            const prevMessages = this.messages;
+            this.messages = [];
+            this.elements.messagesArea = holder;
+            try {
+                for (const item of items) {
+                    this._renderQueueItem(item);
+                }
+            } finally {
+                this.elements.messagesArea = area;
+            }
+            // Keep this.messages in transcript order.
+            this.messages = [...this.messages, ...prevMessages];
+            const prevScrollHeight = area.scrollHeight;
+            area.prepend(...holder.childNodes);
+            // Hold the viewport on the message the user was looking at.
+            area.scrollTop += area.scrollHeight - prevScrollHeight;
         }
 
         /**

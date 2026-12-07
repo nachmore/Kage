@@ -114,6 +114,7 @@ import { createComposerMixin } from './app/composer.js';
 import { createMessagesMixin } from './app/messages.js';
 import { createChatActionsMixin } from './app/chat-actions.js';
 import { createModelsToolbarMixin } from './app/models-toolbar.js';
+import { createFindBarMixin } from './app/find-bar.js';
 
 const CHAT_APP_DEPENDENCIES = {
     attachmentPreviewHtml,
@@ -693,3 +694,4 @@ applyMixin(ChatApp.prototype, createComposerMixin(CHAT_APP_DEPENDENCIES));
 applyMixin(ChatApp.prototype, createMessagesMixin(CHAT_APP_DEPENDENCIES));
 applyMixin(ChatApp.prototype, createChatActionsMixin(CHAT_APP_DEPENDENCIES));
 applyMixin(ChatApp.prototype, createModelsToolbarMixin(CHAT_APP_DEPENDENCIES));
+applyMixin(ChatApp.prototype, createFindBarMixin());

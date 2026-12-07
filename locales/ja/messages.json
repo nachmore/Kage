@@ -1289,6 +1289,12 @@
     "_machine_translated": true,
     "_source_hash": "c14fc6982253c097"
   },
+  "settings.hotkey.shortcut.find_in_chat.action": {
+    "message": "会話内を検索",
+    "description": "Shortcut reference — Ctrl+F",
+    "_machine_translated": true,
+    "_source_hash": "1b3f11dba8834024"
+  },
   "settings.hotkey.shortcut.close_window.action": {
     "message": "ウィンドウを閉じる / 隠す",
     "description": "Shortcut reference — Ctrl+W",
@@ -1912,6 +1918,66 @@
     "description": "Tooltip / aria-label on the export button",
     "_machine_translated": true,
     "_source_hash": "bcbc7a1fd6462e20"
+  },
+  "chat.find.button_title": {
+    "message": "チャット内を検索 ({shortcut})",
+    "description": "Tooltip / aria-label on the chat header's find button; {shortcut} is its key (Ctrl+F, ⌘F on a Mac)",
+    "_machine_translated": true,
+    "_source_hash": "08038426865000c8"
+  },
+  "chat.find.input_label": {
+    "message": "チャット内を検索",
+    "description": "Placeholder and accessible name of the find bar's text field (and of the bar)",
+    "_machine_translated": true,
+    "_source_hash": "4fb3d888737f3fbc"
+  },
+  "chat.find.previous": {
+    "message": "前の一致 ({shortcut})",
+    "description": "Tooltip / aria-label on the find bar's up-arrow button; {shortcut} is its key",
+    "_machine_translated": true,
+    "_source_hash": "76e9b15d10f55426"
+  },
+  "chat.find.next": {
+    "message": "次の一致 ({shortcut})",
+    "description": "Tooltip / aria-label on the find bar's down-arrow button; {shortcut} is its key",
+    "_machine_translated": true,
+    "_source_hash": "205e4cec1f9c1137"
+  },
+  "chat.find.match_case": {
+    "message": "大文字と小文字を区別",
+    "description": "Tooltip / aria-label on the find bar's Aa toggle: matches must have the same upper / lower case",
+    "_machine_translated": true,
+    "_source_hash": "2ec75919444ba224"
+  },
+  "chat.find.close": {
+    "message": "閉じる ({shortcut})",
+    "description": "Tooltip / aria-label on the find bar's close button; {shortcut} is Esc",
+    "_machine_translated": true,
+    "_source_hash": "846f4e61df771be8"
+  },
+  "chat.find.count": {
+    "message": "{current} / {total}",
+    "description": "Find bar counter: which match is shown and how many there are, e.g. \"3 of 12\"",
+    "_machine_translated": true,
+    "_source_hash": "2fbccafc1227ca5d"
+  },
+  "chat.find.count_capped": {
+    "message": "{current} / {total}+",
+    "description": "Find bar counter when there are more matches than are counted, e.g. \"3 of 1000+\"",
+    "_machine_translated": true,
+    "_source_hash": "05621c58e77bd6ac"
+  },
+  "chat.find.no_results": {
+    "message": "見つかりません",
+    "description": "Find bar counter when nothing matches",
+    "_machine_translated": true,
+    "_source_hash": "b01097324b8afd8a"
+  },
+  "chat.find.earlier": {
+    "message": "以前のメッセージにもあります",
+    "description": "Link in the find bar when a long chat's earlier messages, not shown yet, match too; clicking shows them and goes to their matches",
+    "_machine_translated": true,
+    "_source_hash": "fe1b8759412b6311"
   },
   "chat.header.connection_checking": {
     "message": "確認中…",

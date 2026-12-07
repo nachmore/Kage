@@ -62,6 +62,7 @@ Right-clicking anywhere else shows the usual Cut, Copy, Paste, Settings and Clos
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> | Copy the last reply |
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Open Settings |
 | <kbd>Ctrl</kbd>+<kbd>N</kbd> | New session (chat window) |
+| <kbd>Ctrl</kbd>+<kbd>F</kbd> | [Find in the conversation](#chat-and-tool-calls) (chat window; <kbd>⌘</kbd><kbd>F</kbd> on a Mac) |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> | New chat window (chat window) |
 | <kbd>Ctrl</kbd>+<kbd>W</kbd> | Close or hide the window |
 
@@ -108,6 +109,7 @@ Replies stream into the launcher, or into the full chat window (<kbd>Ctrl</kbd>+
 - **Shell commands** appear as `$ command` blocks with a live spinner and the exit code. Expanding one shows the exact command, with hidden characters made visible, plus stdout and stderr and buttons to copy either.
 - **Blocked by the agent's sandbox.** Agents run commands inside a sandbox of their own, which your approvals in Kage can't lift. When a command fails because of it (say a `brew install` that ends in `sandbox_apply: Operation not permitted`), its block says so, shows the whole command for you to read first, and offers **Copy command** and **Copy & open Terminal**, which copies the command and opens your terminal app for you to paste and run it. A command with hidden characters gets a warning and no Copy & open Terminal. Kage never runs it for you.
 - **Rich replies.** Markdown with highlighted code, KaTeX math, Mermaid and Graphviz diagrams, SVG, a sandboxed HTML preview, collapsible JSON, and sortable tables (including CSV and TSV).
+- **Find in chat.** The magnifier in the chat window's header, or <kbd>Ctrl</kbd>+<kbd>F</kbd> (<kbd>⌘</kbd><kbd>F</kbd> on a Mac), searches the conversation as you type and highlights every match. <kbd>Enter</kbd> and <kbd>Shift</kbd>+<kbd>Enter</kbd> (or <kbd>F3</kbd> and <kbd>Shift</kbd>+<kbd>F3</kbd>, <kbd>⌘</kbd><kbd>G</kbd> and <kbd>⌘</kbd><kbd>⇧</kbd><kbd>G</kbd> on a Mac) go to the next and previous match; **Aa** matches case; <kbd>Esc</kbd> closes it. Matches inside collapsed sections open them. In a long chat whose oldest messages aren't shown yet, the bar says when they match too, and going past the first match shows them. A reply streaming in is searched as it arrives.
 - **Sessions.** Search, rename (double-click the title), show on disk or delete. Dots mark sessions that are still streaming or have unread replies. Session titles are written for you in the background. The **Other Agents** tab shows read-only history from Kiro CLI, Kiro IDE and Claude Code sessions on your disk.
 - **The toolbar.** A model picker, a ring showing how much of the context is used (with automatic compaction at a threshold you set), and a stop button. Attach files and images, read a reply aloud, translate it, or export the chat as Markdown. You can open several chat windows at once.
 - **Plans for bigger jobs.** For multi-step computer tasks, the agent writes a plan that you review as a task list. Press **Run**, or type to change it. Each step then runs in a fresh sub-agent.

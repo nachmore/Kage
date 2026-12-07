@@ -1060,6 +1060,176 @@ body.light-theme .chat-header-action {
 body.light-theme .chat-header-action:hover {
     background: rgba(113, 56, 204, 0.15);
 }
+.chat-header-action:focus-visible {
+    outline: 2px solid var(--kage-accent);
+    outline-offset: 1px;
+}
+.chat-header-action[aria-expanded="true"] {
+    background: var(--kage-accent-glow);
+}
+
+/* Find in chat (js/chat/app/find-bar.js). The anchor is a zero-height row
+   right above the transcript; the bar floats from it over the transcript's
+   top corner, below the header and any error or sign-in row. */
+.chat-find-anchor {
+    position: relative;
+    height: 0;
+    flex: 0 0 auto;
+    z-index: 50;
+}
+.chat-find-bar {
+    position: absolute;
+    top: 8px;
+    right: 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    max-width: calc(100% - 48px);
+    padding: 4px 4px 4px 8px;
+    background: var(--kage-bg-elevated);
+    border: 1px solid var(--kage-border);
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+    color: var(--kage-text);
+    font-size: 12px;
+}
+.chat-find-bar[hidden] {
+    display: none;
+}
+.chat-find-input {
+    flex: 1 1 180px;
+    width: 180px;
+    min-width: 80px;
+    padding: 4px 6px;
+    background: var(--kage-bg-input);
+    border: 1px solid transparent;
+    border-radius: 5px;
+    color: var(--kage-text);
+    font: inherit;
+    outline: none;
+}
+.chat-find-input:focus {
+    border-color: var(--kage-accent);
+}
+.chat-find-input::placeholder {
+    color: var(--kage-text-muted);
+}
+/* No match anywhere: the field says so, as browsers' find bars do. */
+.chat-find-bar.chat-find-none .chat-find-input {
+    border-color: var(--kage-error);
+}
+.chat-find-count {
+    min-width: 52px;
+    padding: 0 6px;
+    color: var(--kage-text-muted);
+    white-space: nowrap;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.chat-find-count.chat-find-idle {
+    min-width: 0;
+    padding: 0;
+}
+.chat-find-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+.chat-find-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.chat-find-btn:hover {
+    background: var(--kage-accent-glow);
+}
+.chat-find-btn[aria-disabled="true"] {
+    opacity: 0.4;
+    cursor: default;
+}
+.chat-find-btn[aria-disabled="true"]:hover {
+    background: transparent;
+}
+.chat-find-case {
+    font-weight: 600;
+    letter-spacing: -0.02em;
+}
+.chat-find-case[aria-pressed="true"] {
+    background: var(--kage-accent-glow);
+    color: var(--kage-accent-light);
+    box-shadow: inset 0 0 0 1px var(--kage-accent);
+}
+.chat-find-sep {
+    width: 1px;
+    height: 16px;
+    margin: 0 2px;
+    background: var(--kage-border);
+    flex-shrink: 0;
+}
+.chat-find-earlier {
+    flex: 1 0 100%;
+    padding: 2px 4px 0;
+    background: none;
+    border: none;
+    color: var(--kage-link);
+    font: inherit;
+    font-size: 11px;
+    text-align: start;
+    text-decoration: underline;
+    cursor: pointer;
+}
+.chat-find-earlier[hidden] {
+    display: none;
+}
+.chat-find-earlier:hover {
+    color: var(--kage-link-hover);
+}
+.chat-find-btn:focus-visible,
+.chat-find-earlier:focus-visible {
+    outline: 2px solid var(--kage-accent);
+    outline-offset: 1px;
+}
+
+/* Matches. The CSS Custom Highlight API paints them without touching the
+   transcript; webviews without it get <mark> elements (find-in-page.js).
+   Every match is a translucent yellow over the text's own colours; the
+   current one is solid amber with dark text, in both themes. Each
+   ::highlight() rule stands alone: an engine that doesn't know the
+   pseudo-element drops just that rule. */
+::highlight(kage-find) {
+    background-color: rgba(250, 204, 21, 0.45);
+}
+::highlight(kage-find-current) {
+    background-color: #f59e0b;
+    color: #1a202c;
+}
+mark.kage-find-mark {
+    background-color: rgba(250, 204, 21, 0.45);
+    color: inherit;
+    padding: 0;
+    border-radius: 2px;
+}
+mark.kage-find-mark.kage-find-current {
+    background-color: #f59e0b;
+    color: #1a202c;
+}
 
 /* Session search */
 .session-search-container {

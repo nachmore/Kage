@@ -93,6 +93,9 @@
                     <input class="chat-header-title-input" id="chatHeaderTitleInput" style="display: none;" maxlength="80">
                 </div>
                 <div class="chat-header-trailing">
+                    <button class="chat-header-action" id="chatFindBtn" data-i18n-title="chat.find.button_title" data-i18n-aria-label="chat.find.button_title" data-i18n-args='{"shortcut":"Ctrl+F"}' title="Find in chat (Ctrl+F)" aria-label="Find in chat (Ctrl+F)" aria-controls="chatFindBar" aria-expanded="false">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    </button>
                     <button class="chat-header-action" id="chatExportBtn" data-i18n-title="chat.header.export_title" title="Export this chat as Markdown" data-i18n-aria-label="chat.header.export_title" aria-label="Export this chat as Markdown">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                     </button>
@@ -105,6 +108,29 @@
                  #errorContainer, so a later error or a session switch can't
                  remove a live run. -->
             <div id="agentSignInSlot" class="agent-sign-in-slot"></div>
+
+            <!-- Find in chat (js/chat/app/find-bar.js): floats over the top
+                 of the transcript, wherever the error and sign-in slots
+                 above push it. Outside #messagesArea, so it is never
+                 searched, exported or cleared with the transcript. -->
+            <div class="chat-find-anchor">
+                <div class="chat-find-bar" id="chatFindBar" role="search" data-i18n-aria-label="chat.find.input_label" aria-label="Find in chat" hidden>
+                    <input type="text" class="chat-find-input" id="chatFindInput" dir="auto" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-i18n-placeholder="chat.find.input_label" data-i18n-aria-label="chat.find.input_label" placeholder="Find in chat" aria-label="Find in chat" aria-describedby="chatFindCount">
+                    <span class="chat-find-count chat-find-idle" id="chatFindCount" role="status" aria-live="polite" aria-atomic="true"><span class="chat-find-count-text"></span><span class="chat-find-sr chat-find-count-earlier"></span></span>
+                    <button type="button" class="chat-find-btn chat-find-case" id="chatFindCase" aria-pressed="false" data-i18n-title="chat.find.match_case" data-i18n-aria-label="chat.find.match_case" title="Match case" aria-label="Match case"><span aria-hidden="true">Aa</span></button>
+                    <span class="chat-find-sep" aria-hidden="true"></span>
+                    <button type="button" class="chat-find-btn" id="chatFindPrev" aria-disabled="true" data-i18n-title="chat.find.previous" data-i18n-aria-label="chat.find.previous" data-i18n-args='{"shortcut":"Shift+Enter"}' title="Previous match (Shift+Enter)" aria-label="Previous match (Shift+Enter)">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+                    </button>
+                    <button type="button" class="chat-find-btn" id="chatFindNext" aria-disabled="true" data-i18n-title="chat.find.next" data-i18n-aria-label="chat.find.next" data-i18n-args='{"shortcut":"Enter"}' title="Next match (Enter)" aria-label="Next match (Enter)">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </button>
+                    <button type="button" class="chat-find-btn" id="chatFindClose" data-i18n-title="chat.find.close" data-i18n-aria-label="chat.find.close" data-i18n-args='{"shortcut":"Esc"}' title="Close (Esc)" aria-label="Close (Esc)">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                    <button type="button" class="chat-find-earlier" id="chatFindEarlier" data-i18n="chat.find.earlier" hidden>More in earlier messages</button>
+                </div>
+            </div>
 
             <div class="messages-area" id="messagesArea">
                 <div class="message-placeholder" data-i18n="chat.placeholder.start_conversation">Start a conversation with Kage...</div>

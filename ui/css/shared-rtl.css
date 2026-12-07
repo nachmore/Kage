@@ -167,6 +167,14 @@ html[dir="rtl"] .chat-model-dropdown {
     left: 0;
 }
 
+/* Find in chat floats over the transcript's top-right corner in LTR; RTL:
+   the top-left, with its padding mirrored. */
+html[dir="rtl"] .chat-find-bar {
+    right: auto;
+    left: 24px;
+    padding: 4px 8px 4px 4px;
+}
+
 /* Per-message timestamp uses margin-left:auto to push to row end. In RTL
    that pushes it the wrong way; flip the auto margin. */
 html[dir="rtl"] .msg-timestamp {
