@@ -517,6 +517,8 @@ export function createSessionHistoryMixin(dependencies) {
             // Loading/switching a session starts the user at the bottom.
             this._autoScrollEnabled = true;
             this.messages = [];
+            // The last session's unrendered head goes with its transcript.
+            this._earlierHistory = null;
             this.elements.messagesArea.innerHTML = '';
             this.toolSources = [];
             this.toolUsages = [];
@@ -655,8 +657,12 @@ export function createSessionHistoryMixin(dependencies) {
          */
         earlierHistory() {
             const earlier = this._earlierHistory;
-            if (!earlier?.button.isConnected) return null;
-            if (earlier.button.parentNode !== this.elements.messagesArea) return null;
+            if (!earlier) return null;
+            if (earlier.button.parentNode !== this.elements.messagesArea) {
+                // Its transcript was replaced (New Chat, Other Agents): let it go.
+                if (!earlier.button.isConnected) this._earlierHistory = null;
+                return null;
+            }
             return earlier;
         }
 
@@ -698,8 +704,12 @@ export function createSessionHistoryMixin(dependencies) {
             this.messages = [...this.messages, ...prevMessages];
             const prevScrollHeight = area.scrollHeight;
             area.prepend(...holder.childNodes);
-            // Hold the viewport on the message the user was looking at.
+            // Hold the viewport on the message the user was looking at, at
+            // once (smooth, find in chat's next scroll would misread it).
+            const behavior = area.style.scrollBehavior;
+            area.style.scrollBehavior = 'auto';
             area.scrollTop += area.scrollHeight - prevScrollHeight;
+            area.style.scrollBehavior = behavior;
         }
 
         /**

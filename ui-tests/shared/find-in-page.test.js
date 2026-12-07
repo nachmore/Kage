@@ -16,10 +16,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
     CssHighlighter,
-    FindTextIndex,
     MATCH_LIMIT,
     MarkHighlighter,
     createHighlighter,
+    paintWindow,
+} from '../../ui/js/shared/find-highlight.js';
+import {
+    COLLECT_LIMIT,
+    FindTextIndex,
     findMatches,
     firstMatchFrom,
     foldText,
@@ -111,7 +115,68 @@ describe('matching across nodes and blocks', () => {
         expect(matches).toHaveLength(10);
         expect(capped).toBe(true);
         expect(search(root, 'ab').capped).toBe(false);
-        expect(MATCH_LIMIT).toBe(1000);
+        expect(COLLECT_LIMIT).toBeGreaterThan(MATCH_LIMIT);
+    });
+
+    it('never joins the text on both sides of a skipped element that takes room', () => {
+        const root = page(
+            '<p>Open <img alt=""> Safari</p><p>foo<svg><text>bar</text></svg>baz</p>' +
+                '<p>see <span aria-hidden="true">x²</span> here</p>' +
+                '<p>left<span class="chrome">mid</span>right</p>' +
+                '<p>in<script>x</script>line</p>'
+        );
+        const skip = (el) => el.classList.contains('chrome');
+        expect(search(root, 'open safari').matches).toHaveLength(0);
+        expect(search(root, 'foobaz').matches).toHaveLength(0);
+        expect(search(root, 'see here').matches).toHaveLength(0);
+        expect(search(root, 'leftright', { skip }).matches).toHaveLength(0);
+        // Not rendered at all: no gap.
+        expect(search(root, 'inline').matches).toHaveLength(1);
+    });
+});
+
+describe('paint window', () => {
+    it('is everything under the limit, else the limit around the current match', () => {
+        expect(paintWindow(5, 2, 10)).toEqual([0, 5]);
+        expect(paintWindow(100, 0, 10)).toEqual([0, 10]);
+        expect(paintWindow(100, 50, 10)).toEqual([45, 55]);
+        expect(paintWindow(100, 99, 10)).toEqual([90, 100]);
+        expect(paintWindow(100, -1, 10)).toEqual([0, 10]);
+    });
+
+    it('both highlighters paint another window when the current match leaves it', () => {
+        const root = page(`<p>${'ab '.repeat(20)}</p>`);
+        const before = root.innerHTML;
+        const { matches } = search(root, 'ab');
+        const marks = new MarkHighlighter(document);
+        marks.paint(matches, 0, 4);
+        expect(root.querySelectorAll('mark')).toHaveLength(4);
+        marks.setCurrent(19);
+        expect(root.querySelectorAll('mark')).toHaveLength(4);
+        expect(marks.elementOf(19).classList.contains('kage-find-current')).toBe(true);
+        marks.clear();
+        expect(root.innerHTML).toBe(before);
+        expect(root.querySelector('p').childNodes).toHaveLength(1);
+
+        const registry = new Map();
+        window.CSS = { highlights: registry };
+        window.Highlight = class {
+            constructor(...ranges) {
+                this.ranges = new Set(ranges);
+            }
+            add(r) {
+                this.ranges.add(r);
+            }
+        };
+        const css = new CssHighlighter(document);
+        css.paint(matches, 0, 4);
+        expect(registry.get('kage-find').ranges.size).toBe(4);
+        const first = registry.get('kage-find');
+        css.setCurrent(2);
+        expect(registry.get('kage-find')).toBe(first);
+        css.setCurrent(19);
+        expect(registry.get('kage-find')).not.toBe(first);
+        expect([...registry.get('kage-find').ranges].map((r) => r.startOffset)).toContain(57);
     });
 });
 

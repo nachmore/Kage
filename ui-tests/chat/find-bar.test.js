@@ -67,7 +67,7 @@ function loadChatDom() {
 const $ = (id) => document.getElementById(id);
 
 /** A find bar on the chat markup. */
-function makeBar({ mac = false, host = {}, limit } = {}) {
+function makeBar({ mac = false, host = {}, limit, collectLimit } = {}) {
     loadChatDom();
     const fb = new ChatFindBar({
         root: $('messagesArea'),
@@ -83,6 +83,7 @@ function makeBar({ mac = false, host = {}, limit } = {}) {
         host: { focusFallback: () => $('chatInput'), ...host },
         mac,
         limit,
+        collectLimit,
     });
     fb.install();
     cleanups.push(() => fb.destroy());
@@ -400,8 +401,23 @@ describe('F2: searching and moving', () => {
         expect(counter()).toBe('2 of 3');
     });
 
-    it('counts up to the limit and shows it is capped', () => {
+    it('paints at most the limit, around the current match, and counts and reaches them all', () => {
         makeBar({ limit: 3 });
+        addMessage('<p>x x x x x</p>');
+        $('chatFindBtn').click();
+        type('x');
+        expect(counter()).toBe('1 of 5');
+        expect(document.querySelectorAll('#messagesArea mark')).toHaveLength(3);
+        press($('chatFindInput'), { key: 'Enter', shiftKey: true });
+        expect(counter()).toBe('5 of 5');
+        expect(document.querySelectorAll('#messagesArea mark')).toHaveLength(3);
+        expect(currentText()).toBe('x');
+        $('chatFindClose').click();
+        expect($('messagesArea').querySelector('p').innerHTML).toBe('x x x x x');
+    });
+
+    it('collects up to the safety cap and shows it is capped', () => {
+        makeBar({ collectLimit: 3 });
         addMessage('<p>x x x x x</p>');
         $('chatFindBtn').click();
         type('x');
@@ -855,5 +871,178 @@ describe('F8: in the chat window', () => {
         expect(app.earlierHistory()?.items).toHaveLength(1);
         app.elements.messagesArea.innerHTML = '';
         expect(app.earlierHistory()).toBeNull();
+    });
+});
+
+describe('F9: details', () => {
+    it("doesn't search screen-reader twins; does search their visible aria-hidden copy", () => {
+        const fb = makeBar();
+        addMessage(
+            '<div class="tool-call-meta"><span aria-hidden="true">+12 −3</span>' +
+                '<span class="tool-sr-only">12 lines added, 3 removed</span></div>' +
+                '<div class="tool-diff-line"><span class="tool-sr-only">Added:</span>' +
+                '<span class="tool-diff-text">const a = 1;</span></div>'
+        );
+        fb.open();
+        type('added');
+        expect(counter()).toBe('No results');
+        type('+12');
+        expect(counter()).toBe('1 of 1');
+    });
+
+    it('starts at a match in view, reading a hidden match as its collapsed section', () => {
+        const fb = makeBar();
+        const style = document.createElement('style');
+        style.textContent = '.steering-message.collapsed .steering-body { display: none; }';
+        document.head.appendChild(style);
+        const above = addMessage('<p>deploy above</p>');
+        const seen = addMessage('<p>deploy here</p>');
+        const steering = document.createElement('div');
+        steering.className = 'steering-message collapsed';
+        steering.innerHTML =
+            '<div class="steering-header">Context</div>' +
+            '<div class="steering-body"><div class="steering-content">deploy hidden</div></div>';
+        $('messagesArea').appendChild(steering);
+        const below = addMessage('<p>deploy below</p>');
+        const area = $('messagesArea');
+        area.getBoundingClientRect = () => ({ top: 100, bottom: 400, left: 0, right: 500 });
+        const box = (top) => ({ top, bottom: top + 20, left: 0, right: 100, width: 100, height: 20 });
+        const zero = { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
+        const tops = new Map([
+            [above, 20],
+            [seen, 150],
+            [steering, 300],
+            [below, 900],
+        ]);
+        steering.getBoundingClientRect = () => box(300);
+        const proto = window.Range.prototype;
+        const had = Object.getOwnPropertyDescriptor(proto, 'getBoundingClientRect');
+        proto.getBoundingClientRect = function () {
+            const msg = this.startContainer.parentElement.closest('.message, .steering-message');
+            if (msg === steering) return zero;
+            return box(tops.get(msg));
+        };
+        cleanups.push(() => {
+            if (had) Object.defineProperty(proto, 'getBoundingClientRect', had);
+            else delete proto.getBoundingClientRect;
+        });
+        fb.highlighter.rectOf = () => box(150);
+        fb.open();
+        type('deploy');
+        expect(counter()).toBe('2 of 4');
+        expect(steering.classList.contains('collapsed')).toBe(true);
+    });
+
+    it('a selection makes the selected occurrence current', () => {
+        const fb = makeBar();
+        addMessage('<p>quick one</p>');
+        const second = addMessage('<p>quick two</p>');
+        const text = second.querySelector('p').firstChild;
+        const range = document.createRange();
+        range.setStart(text, 0);
+        range.setEnd(text, 5);
+        document.getSelection().addRange(range);
+        fb.open();
+        expect($('chatFindInput').value).toBe('quick');
+        expect(counter()).toBe('2 of 2');
+    });
+
+    it('using "More in earlier messages" from the keyboard leaves focus in the field', () => {
+        let earlier = [{ type: 'user', text: 'old needle' }];
+        const fb = makeBar({
+            host: {
+                earlierItems: () => earlier,
+                loadEarlier: () => {
+                    if (!earlier) return false;
+                    earlier = null;
+                    addMessage('<p>old needle</p>');
+                    return true;
+                },
+            },
+        });
+        fb.open();
+        type('needle');
+        $('chatFindEarlier').focus();
+        $('chatFindEarlier').click();
+        expect(counter()).toBe('1 of 1');
+        expect($('chatFindEarlier').hidden).toBe(true);
+        expect(document.activeElement).toBe($('chatFindInput'));
+    });
+
+    it("an earlier turn's tool and source chips count as earlier matches", () => {
+        const fb = makeBar({
+            host: {
+                earlierItems: () => [
+                    {
+                        type: 'assistant',
+                        text: '',
+                        tools: {
+                            toolUsages: [{ toolCallId: 't1', title: 'read_migrations', kind: 'read' }],
+                            toolSources: [],
+                        },
+                    },
+                ],
+            },
+        });
+        addMessage('<p>nothing</p>');
+        fb.open();
+        type('read_migrations');
+        expect($('chatFindEarlier').hidden).toBe(false);
+    });
+
+    it("an IME's Escape neither closes the bar nor reaches the document", () => {
+        const fb = makeBar();
+        const seen = vi.fn();
+        document.addEventListener('keydown', seen);
+        cleanups.push(() => document.removeEventListener('keydown', seen));
+        fb.open();
+        press($('chatFindInput'), { key: 'Escape', isComposing: true });
+        press($('chatFindInput'), { key: 'Escape', keyCode: 229 });
+        expect(fb.isOpen).toBe(true);
+        expect(seen).not.toHaveBeenCalled();
+    });
+
+    it('leaves the keys alone while the image lightbox is open', () => {
+        let blocked = true;
+        const fb = makeBar({ host: { blocked: () => blocked } });
+        press(document.body, { key: 'f', ctrlKey: true });
+        expect(fb.isOpen).toBe(false);
+        blocked = false;
+        press(document.body, { key: 'f', ctrlKey: true });
+        blocked = true;
+        const seen = vi.fn();
+        document.addEventListener('keydown', seen);
+        cleanups.push(() => document.removeEventListener('keydown', seen));
+        press($('chatFindInput'), { key: 'Escape' });
+        expect(fb.isOpen).toBe(true);
+        expect(seen).toHaveBeenCalled();
+    });
+
+    it('Ctrl+Ü (KeyG on Turkish-F) is not Ctrl+G', () => {
+        const fb = makeBar();
+        addMessage('<p>a a</p>');
+        fb.open();
+        type('a');
+        press($('chatFindInput'), { key: 'ü', code: 'KeyG', ctrlKey: true });
+        expect(counter()).toBe('1 of 2');
+        press($('chatFindInput'), { key: 'g', code: 'KeyG', ctrlKey: true });
+        expect(counter()).toBe('2 of 2');
+    });
+
+    it("a new transcript doesn't keep the old one's match index; live counts aren't announced", async () => {
+        const fb = makeBar();
+        for (let i = 0; i < 5; i++) addMessage('<p>alpha</p>');
+        fb.open();
+        type('alpha');
+        press($('chatFindInput'), { key: 'Enter' });
+        press($('chatFindInput'), { key: 'Enter' });
+        expect(counter()).toBe('3 of 5');
+        $('messagesArea').innerHTML = '';
+        for (let i = 0; i < 8; i++) addMessage('<p>alpha</p>');
+        await settle();
+        expect(counter()).toBe('1 of 8');
+        expect($('chatFindCount').getAttribute('aria-live')).toBe('off');
+        press($('chatFindInput'), { key: 'Enter' });
+        expect($('chatFindCount').getAttribute('aria-live')).toBe('polite');
     });
 });

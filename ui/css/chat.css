@@ -1085,7 +1085,9 @@ body.light-theme .chat-header-action:hover {
     flex-wrap: wrap;
     align-items: center;
     gap: 2px;
-    max-width: calc(100% - 48px);
+    /* A set width: the field doesn't move as the count changes. */
+    width: min(380px, calc(100% - 48px));
+    box-sizing: border-box;
     padding: 4px 4px 4px 8px;
     background: var(--kage-bg-elevated);
     border: 1px solid var(--kage-border);
@@ -1185,6 +1187,7 @@ body.light-theme .chat-header-action:hover {
 }
 .chat-find-earlier {
     flex: 1 0 100%;
+    min-width: 0;
     padding: 2px 4px 0;
     background: none;
     border: none;
@@ -1209,26 +1212,35 @@ body.light-theme .chat-header-action:hover {
 
 /* Matches. The CSS Custom Highlight API paints them without touching the
    transcript; webviews without it get <mark> elements (find-in-page.js).
-   Every match is a translucent yellow over the text's own colours; the
-   current one is solid amber with dark text, in both themes. Each
+   Every match is a pale, opaque yellow with dark text (readable over any
+   surface, code blocks' light-on-dark tokens included); the current one
+   is solid amber with dark text, in both themes. Each
    ::highlight() rule stands alone: an engine that doesn't know the
    pseudo-element drops just that rule. */
 ::highlight(kage-find) {
-    background-color: rgba(250, 204, 21, 0.45);
+    background-color: #fde68a;
+    color: #1a202c;
 }
 ::highlight(kage-find-current) {
     background-color: #f59e0b;
     color: #1a202c;
 }
 mark.kage-find-mark {
-    background-color: rgba(250, 204, 21, 0.45);
-    color: inherit;
+    background-color: #fde68a;
+    color: #1a202c;
     padding: 0;
     border-radius: 2px;
 }
 mark.kage-find-mark.kage-find-current {
     background-color: #f59e0b;
     color: #1a202c;
+}
+/* Contrast themes drop backgrounds and shadows: keep Aa's state visible. */
+@media (forced-colors: active) {
+    .chat-find-case[aria-pressed="true"] {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
 }
 
 /* Session search */

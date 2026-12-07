@@ -23,19 +23,31 @@
  * caret's "forward one character"; ⌘F works everywhere.
  */
 
-import { t } from '../../shared/i18n.js';
+import { applyStaticTranslations, t } from '../../shared/i18n.js';
 import { cmdOrCtrlPressed, isMac, platformKeyLabel } from '../../shared/shortcuts.js';
+import { MATCH_LIMIT, createHighlighter } from '../../shared/find-highlight.js';
 import {
+    COLLECT_LIMIT,
     FindTextIndex,
-    MATCH_LIMIT,
-    createHighlighter,
     findMatches,
     firstMatchFrom,
     foldText,
     matchStart,
-    rangeOf,
     revealersOf,
 } from '../../shared/find-in-page.js';
+import {
+    CHAT_FIND_REVEALERS,
+    CHAT_FIND_SHOWN,
+    CHAT_FIND_SKIP,
+    foldEarlierItems,
+    isTextField,
+    letterOf,
+    scrollMatchIntoView,
+    selectionIn,
+    visibleRectOf,
+} from './find-bar-support.js';
+
+export { CHAT_FIND_REVEALERS, CHAT_FIND_SHOWN, CHAT_FIND_SKIP };
 
 /** Typing settles for this long before the search runs. */
 const TYPE_DELAY_MS = 100;
@@ -44,97 +56,7 @@ const LIVE_DELAY_MS = 200;
 /** A selection longer than this doesn't become the query. */
 const MAX_PREFILL = 200;
 
-/** Kage's own chrome in the transcript: never searched. */
-export const CHAT_FIND_SKIP = [
-    '.message-actions',
-    '.message-avatar',
-    '.code-block-header',
-    '.load-earlier-btn',
-    '.typing-indicator',
-    '.streaming-indicator',
-    '.tool-running-indicator',
-    '.message-placeholder',
-    '.kd-loading',
-    // A terminal redraws its rows all the time and reads out on its own.
-    '.xterm',
-    '[data-find-skip]',
-].join(', ');
-
-/** Collapsed sections in the transcript whose text counts (see FindTextIndex). */
-export const CHAT_FIND_REVEALERS = Object.freeze([
-    {
-        part: '.steering-body',
-        container: '.steering-message.collapsed',
-        open: (el) => el.classList.remove('collapsed'),
-    },
-    {
-        part: '.taskplan-detail',
-        container: '.taskplan-collapsible.taskplan-collapsed',
-        open: (el) => el.classList.remove('taskplan-collapsed'),
-    },
-]);
-
 const OBSERVED_ATTRIBUTES = ['class', 'hidden', 'open', 'style', 'aria-hidden'];
-
-/** Markdown punctuation, for the plain-text reading of unrendered messages. */
-function plainMarkdown(text) {
-    return text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_~`#>|]+/g, '');
-}
-
-/** The letter a key event is for, on any keyboard layout. */
-function letterOf(e) {
-    const key = (e.key || '').toLowerCase();
-    if (/^[a-z]$/.test(key)) return key;
-    // A non-Latin layout (Cyrillic, Hebrew, …): the key's position.
-    if (typeof e.code === 'string' && /^Key[A-Z]$/.test(e.code))
-        return e.code.slice(3).toLowerCase();
-    return key;
-}
-
-function isTextField(el) {
-    if (!el) return false;
-    if (el.isContentEditable) return true;
-    const name = el.localName;
-    if (name === 'textarea') return true;
-    if (name !== 'input') return false;
-    return !/^(button|checkbox|radio|range|color|file|submit|reset|image)$/i.test(el.type || '');
-}
-
-/** Set `el`'s translated attributes from its data-i18n-* keys and args. */
-function translateAttributes(el) {
-    if (!el) return;
-    let args;
-    try {
-        args = el.dataset.i18nArgs ? JSON.parse(el.dataset.i18nArgs) : undefined;
-    } catch {
-        args = undefined;
-    }
-    if (el.dataset.i18nTitle) el.setAttribute('title', t(el.dataset.i18nTitle, args));
-    if (el.dataset.i18nAriaLabel) el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel, args));
-    if (el.dataset.i18nPlaceholder) {
-        el.setAttribute('placeholder', t(el.dataset.i18nPlaceholder, args));
-    }
-}
-
-/** Scroll `el` to `value` on `axis` ('scrollTop' / 'scrollLeft') at once, even under smooth CSS scrolling. */
-function scrollAtOnce(el, axis, value) {
-    const hadStyle = el.hasAttribute('style');
-    const before = el.style.scrollBehavior;
-    el.style.scrollBehavior = 'auto';
-    el[axis] = value;
-    el.style.scrollBehavior = before;
-    if (!hadStyle && !el.getAttribute('style')) el.removeAttribute('style');
-}
-
-/** Whether `el` scrolls on `axis` ('x' / 'y') and has something to scroll. */
-function scrollsOn(el, axis, view) {
-    const style = view?.getComputedStyle?.(el);
-    const overflow = axis === 'x' ? style?.overflowX : style?.overflowY;
-    if (!/(auto|scroll|overlay)/.test(overflow || '')) return false;
-    return axis === 'x'
-        ? el.scrollWidth > el.clientWidth + 1
-        : el.scrollHeight > el.clientHeight + 1;
-}
 
 /**
  * The find bar. `root` is the transcript (#messagesArea); the elements are
@@ -146,8 +68,12 @@ function scrollsOn(el, axis, view) {
  *   - `focusFallback()`: where focus goes on close when what had it before
  *     opening is gone (the chat input).
  *   - `afterScroll()`: called right after the bar scrolled the transcript.
+ *   - `blocked()`: true while something covers the transcript (the image
+ *     lightbox): the bar's keys leave it alone.
  *
- * `mac` picks the keys (⌘ and ⌘G on a Mac).
+ * `mac` picks the keys (⌘ and ⌘G on a Mac). `limit`: at most this many
+ * matches are painted at once (all are counted and reached);
+ * `collectLimit`: matches beyond this many aren't collected ("100000+").
  */
 export class ChatFindBar {
     constructor({
@@ -166,6 +92,7 @@ export class ChatFindBar {
         doc = document,
         highlighter = null,
         limit = MATCH_LIMIT,
+        collectLimit = COLLECT_LIMIT,
     }) {
         this.root = root;
         this.bar = bar;
@@ -181,9 +108,11 @@ export class ChatFindBar {
         this.doc = doc;
         this._mac = mac;
         this._limit = limit;
+        this._collectLimit = collectLimit;
         this.highlighter = highlighter || createHighlighter(doc);
         this.index = new FindTextIndex(root, {
             skip: (el) => el.matches(CHAT_FIND_SKIP),
+            shown: (el) => el.matches(CHAT_FIND_SHOWN),
             revealers: CHAT_FIND_REVEALERS,
         });
         this._open = false;
@@ -258,17 +187,15 @@ export class ChatFindBar {
     _applyLabels() {
         const keys = (label) => platformKeyLabel(label, this._mac);
         const withKey = (el, label) => {
-            if (!el) return;
-            el.dataset.i18nArgs = JSON.stringify({ shortcut: keys(label) });
-            translateAttributes(el);
+            if (el) el.dataset.i18nArgs = JSON.stringify({ shortcut: keys(label) });
         };
         withKey(this.toggleBtn, 'Ctrl+F');
         withKey(this.prevBtn, 'Shift+Enter');
         withKey(this.nextBtn, 'Enter');
         withKey(this.closeBtn, 'Esc');
-        translateAttributes(this.bar);
-        translateAttributes(this.input);
-        translateAttributes(this.caseBtn);
+        for (const el of [this.toggleBtn?.parentElement, this.bar.parentElement]) {
+            if (el) applyStaticTranslations(el);
+        }
     }
 
     toggle() {
@@ -282,8 +209,9 @@ export class ChatFindBar {
      * becomes the query, as in a browser.
      */
     open() {
-        const selected = this._selectedText();
-        if (!this._open) {
+        const sel = selectionIn(this.root, this.doc, MAX_PREFILL);
+        const fresh = !this._open;
+        if (fresh) {
             const active = this.doc.activeElement;
             this._returnFocus =
                 active && active !== this.doc.body && !this.bar.contains(active) ? active : null;
@@ -291,12 +219,16 @@ export class ChatFindBar {
             this.bar.hidden = false;
             this.toggleBtn?.setAttribute('aria-expanded', 'true');
             this._connect();
-            if (selected) this.input.value = selected;
+        }
+        if (sel && (fresh || sel.text !== this.input.value)) {
+            this.input.value = sel.text;
+            // A query from the selection starts at the selected occurrence.
+            this._anchor = sel.start;
+            this._current = -1;
+            this._runNow('typed');
+        } else if (fresh) {
             if (this.input.value) this._runNow('typed');
             else this._render();
-        } else if (selected && selected !== this.input.value) {
-            this.input.value = selected;
-            this._runNow('typed');
         }
         this.input.focus();
         this.input.select();
@@ -361,15 +293,20 @@ export class ChatFindBar {
     }
 
     _onBarKey(e) {
-        if (e.key !== 'Escape' || e.isComposing) return;
+        if (e.key !== 'Escape') return;
+        // The lightbox over the bar closes first (the document's Escape).
+        if (this.host.blocked?.()) return;
         // Ahead of the document's Escape, which would stop the reply.
+        e.stopPropagation();
+        // An IME's Escape cancels its candidate, not the bar.
+        if (e.isComposing || e.keyCode === 229) return;
         e.preventDefault();
         e.stopPropagation();
         this.close();
     }
 
     _onDocumentKey(e) {
-        if (e.defaultPrevented || e.altKey) return;
+        if (e.defaultPrevented || e.altKey || this.host.blocked?.()) return;
         const letter = letterOf(e);
         if (letter === 'f' && !e.shiftKey && cmdOrCtrlPressed(e, this._mac)) {
             // On a Mac, Ctrl+F in a text field moves the caret forward a
@@ -456,22 +393,26 @@ export class ChatFindBar {
         }
         const { matches, capped } = findMatches(this.index.blocks(), needle, {
             matchCase: this._matchCase,
-            limit: this._limit,
+            limit: this._collectLimit,
         });
         let current;
         if (pick) current = pick(matches);
-        else if (mode === 'live') current = this._sameMatch(matches, prev, from, oldIndex);
-        else current = this._matchFrom(matches, from);
+        else if (mode === 'live') {
+            // Where the old matches are all gone (another session, New
+            // Chat), their index means nothing here.
+            const kept = this._matches.some((m) => m.startNode.isConnected);
+            current = this._sameMatch(matches, prev, from, kept ? oldIndex : -1);
+        } else current = this._matchFrom(matches, from);
         this._matches = matches;
         this._capped = capped;
         this._current = matches.length ? Math.max(0, Math.min(current, matches.length - 1)) : -1;
         this._earlierHit = this._earlierHas(needle);
-        this._own(() => this.highlighter.paint(matches, this._current));
+        this._own(() => this.highlighter.paint(matches, this._current, this._limit));
         // Mutations seen while searching are in this result already.
         clearTimeout(this._liveTimer);
         this._liveTimer = null;
         this._keepAnchor();
-        this._render();
+        this._render(mode);
         if (mode !== 'live') this._show();
     }
 
@@ -505,8 +446,9 @@ export class ChatFindBar {
     /**
      * The first match not above the top of the transcript's view, else the
      * last one (all are above). Matches run top to bottom in document
-     * order, so a binary search reads O(log n) rects. Without layout (no
-     * rects), the first match.
+     * order, so a binary search reads O(log n) rects (a match in a
+     * collapsed section reads as the section). Without layout (no rects),
+     * the first match.
      */
     _nearestView(matches) {
         const top = this.root.getBoundingClientRect?.().top;
@@ -515,7 +457,7 @@ export class ChatFindBar {
         let hi = matches.length;
         while (lo < hi) {
             const mid = (lo + hi) >> 1;
-            const rect = rangeOf(matches[mid], this.doc)?.getBoundingClientRect?.();
+            const rect = visibleRectOf(matches[mid], this.root, this.doc);
             if (!rect) return 0;
             if (rect.bottom <= top) lo = mid + 1;
             else hi = mid;
@@ -531,7 +473,7 @@ export class ChatFindBar {
     /**
      * Whether the transcript's unrendered head has the query, reading its
      * text both as written and without markdown punctuation (the rendered
-     * text is in between). A hint, so it errs towards yes.
+     * text is in between), and its chips. A hint, so it errs towards yes.
      */
     _earlierHas(needle) {
         const items = this.host.earlierItems?.();
@@ -539,16 +481,7 @@ export class ChatFindBar {
         if (this._earlierFold?.items !== items) this._earlierFold = { items };
         const key = this._matchCase ? 'cs' : 'ci';
         if (!this._earlierFold[key]) {
-            const matchCase = this._matchCase;
-            const texts = [];
-            for (const item of items) {
-                const text = typeof item?.text === 'string' ? item.text : '';
-                if (!text) continue;
-                // As written (code keeps its spaces), and as prose renders.
-                texts.push(foldText(text, { matchCase }));
-                texts.push(foldText(plainMarkdown(text), { matchCase, collapse: true }));
-            }
-            this._earlierFold[key] = texts;
+            this._earlierFold[key] = foldEarlierItems(items, this._matchCase, this.doc);
         }
         return this._earlierFold[key].some((text) => text.includes(needle));
     }
@@ -623,64 +556,19 @@ export class ChatFindBar {
         this._own(() => this._scrollTo(this._current));
     }
 
-    /**
-     * Scroll match `i` into view: inside any scrolling box around it (a
-     * wide code block, a long steering section), then the transcript, which
-     * centres it unless it is in view already (below the bar).
-     */
+    /** Scroll match `i` into view (find-bar-support.js), then let auto-scroll know. */
     _scrollTo(i) {
-        let rect = this.highlighter.rectOf(i);
-        if (!rect || (!rect.width && !rect.height)) return;
-        const view = this.doc.defaultView;
-        const margin = 8;
-        for (
-            let el = this.highlighter.elementOf(i);
-            el && el !== this.root;
-            el = el.parentElement
-        ) {
-            if (!this.root.contains(el)) return;
-            const box = el.getBoundingClientRect();
-            if (scrollsOn(el, 'x', view)) {
-                if (rect.left < box.left) {
-                    scrollAtOnce(el, 'scrollLeft', el.scrollLeft - (box.left - rect.left) - margin);
-                } else if (rect.right > box.right) {
-                    scrollAtOnce(
-                        el,
-                        'scrollLeft',
-                        el.scrollLeft + (rect.right - box.right) + margin
-                    );
-                }
-            }
-            if (scrollsOn(el, 'y', view)) {
-                if (rect.top < box.top) {
-                    scrollAtOnce(el, 'scrollTop', el.scrollTop - (box.top - rect.top) - margin);
-                } else if (rect.bottom > box.bottom) {
-                    scrollAtOnce(
-                        el,
-                        'scrollTop',
-                        el.scrollTop + (rect.bottom - box.bottom) + margin
-                    );
-                }
-            }
-            rect = this.highlighter.rectOf(i) || rect;
-        }
-        const area = this.root.getBoundingClientRect();
-        const barBottom = this.bar.hidden ? area.top : this.bar.getBoundingClientRect().bottom;
-        const top = Math.max(area.top, barBottom) + margin;
-        const bottom = area.bottom - margin;
-        if (rect.top < top || rect.bottom > bottom) {
-            const target =
-                this.root.scrollTop +
-                (rect.top - area.top) -
-                (this.root.clientHeight - rect.height) / 2;
-            scrollAtOnce(this.root, 'scrollTop', Math.max(0, target));
-        }
-        this.host.afterScroll?.();
+        const { root, bar, highlighter, doc } = this;
+        if (scrollMatchIntoView({ root, bar, highlighter, i, doc })) this.host.afterScroll?.();
     }
 
     // ── The bar ──
 
-    _render() {
+    /**
+     * The counter and the controls. `mode` is the search's: a 'live' one
+     * (the transcript changed, the user did nothing) isn't announced.
+     */
+    _render(mode = null) {
         const query = this.input.value;
         const n = this._matches.length;
         const searching = this._open && !!foldText(query);
@@ -696,28 +584,27 @@ export class ChatFindBar {
             }
         }
         const earlier = searching && this._earlierHit;
-        const visible = this.count.querySelector('.chat-find-count-text');
+        // Off until the user next searches or moves: a streaming reply
+        // would otherwise have the count read out with every chunk.
+        const live = mode === 'live' ? 'off' : 'polite';
+        if (this.count.getAttribute('aria-live') !== live)
+            this.count.setAttribute('aria-live', live);
+        const visible = this.count.querySelector('.chat-find-count-text') || this.count;
         const spoken = this.count.querySelector('.chat-find-count-earlier');
-        if (visible) visible.textContent = text;
-        else this.count.textContent = text;
-        if (spoken) spoken.textContent = earlier ? t('chat.find.earlier') : '';
+        const said = earlier ? t('chat.find.earlier') : '';
+        if (visible.textContent !== text) visible.textContent = text;
+        if (spoken && spoken.textContent !== said) spoken.textContent = said;
         this.count.classList.toggle('chat-find-idle', !text);
+        // Hiding the focused note would drop focus to the page, where
+        // Escape stops the reply: the field takes it.
+        const noteHadFocus = this.earlierBtn.contains(this.doc.activeElement);
         this.earlierBtn.hidden = !earlier;
+        if (noteHadFocus && !earlier && this._open) this._focus(this.input);
         this.bar.classList.toggle('chat-find-none', searching && !n && !earlier);
         const canStep = searching && (n > 0 || earlier);
         for (const btn of [this.prevBtn, this.nextBtn]) {
             btn.setAttribute('aria-disabled', String(!canStep));
         }
-    }
-
-    _selectedText() {
-        const sel = this.doc.getSelection?.();
-        if (!sel || sel.isCollapsed || !sel.rangeCount) return '';
-        const range = sel.getRangeAt(0);
-        if (!this.root.contains(range.commonAncestorContainer)) return '';
-        const text = sel.toString().trim();
-        if (!text || text.length > MAX_PREFILL || /[\r\n]/.test(text)) return '';
-        return text;
     }
 
     _focus(el) {
@@ -794,6 +681,10 @@ export function createFindBarMixin() {
                     loadEarlier: () => this.loadEarlierMessages?.() ?? false,
                     focusFallback: () => this.elements.chatInput,
                     afterScroll: () => this._syncAutoScroll?.(),
+                    blocked: () => {
+                        const box = $('imageLightbox');
+                        return !!box && box.style.display !== 'none';
+                    },
                 },
             });
             this.findBar.install();
