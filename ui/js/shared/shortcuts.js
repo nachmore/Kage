@@ -74,6 +74,41 @@ export function cmdOrCtrlPressed(e, mac = isMac()) {
     return mac ? e.ctrlKey || e.metaKey : e.ctrlKey;
 }
 
+/** The letter a key event is for, on any keyboard layout. */
+export function letterOf(e) {
+    const key = (e.key || '').toLowerCase();
+    if (/^[a-z]$/.test(key)) return key;
+    // A Latin letter of its own (ü, ç): that letter, not the key's place.
+    if (key.length === 1 && /\p{Script=Latin}/u.test(key)) return key;
+    // A non-Latin layout (Cyrillic, Hebrew, …): the key's position.
+    if (typeof e.code === 'string' && /^Key[A-Z]$/.test(e.code))
+        return e.code.slice(3).toLowerCase();
+    return key;
+}
+
+/** A field the user types text into (where the caret keys apply). */
+export function isTextField(el) {
+    if (!el) return false;
+    if (el.isContentEditable) return true;
+    const name = el.localName;
+    if (name === 'textarea') return true;
+    if (name !== 'input') return false;
+    return !/^(button|checkbox|radio|range|color|file|submit|reset|image)$/i.test(el.type || '');
+}
+
+/**
+ * Ctrl+F / ⌘F, find, on any keyboard layout. On a Mac, Ctrl+F in a text
+ * field moves the caret forward a character, so only ⌘F is find there.
+ *
+ * @param {KeyboardEvent} e
+ * @param {boolean} [mac] the platform (default: this one)
+ * @returns {boolean}
+ */
+export function isFindShortcut(e, mac = isMac()) {
+    if (e.altKey || e.shiftKey || letterOf(e) !== 'f' || !cmdOrCtrlPressed(e, mac)) return false;
+    return !(mac && !e.metaKey && isTextField(e.target));
+}
+
 /**
  * Render a shortcut label with platform-appropriate modifier glyphs.
  *

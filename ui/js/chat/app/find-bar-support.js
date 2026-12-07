@@ -96,18 +96,6 @@ export function foldEarlierItems(items, matchCase, doc = document) {
     return texts;
 }
 
-/** The letter a key event is for, on any keyboard layout. */
-export function letterOf(e) {
-    const key = (e.key || '').toLowerCase();
-    if (/^[a-z]$/.test(key)) return key;
-    // A Latin letter of its own (ü, ç): that letter, not the key's place.
-    if (key.length === 1 && /\p{Script=Latin}/u.test(key)) return key;
-    // A non-Latin layout (Cyrillic, Hebrew, …): the key's position.
-    if (typeof e.code === 'string' && /^Key[A-Z]$/.test(e.code))
-        return e.code.slice(3).toLowerCase();
-    return key;
-}
-
 /**
  * A one-line selection (at most `max` long) in `root`: `{ text, start }`,
  * `start` a text position where it begins; else null.
@@ -134,15 +122,6 @@ export function messageOf(node, root) {
     let n = node;
     while (n && n.parentNode !== root) n = n.parentNode;
     return n || null;
-}
-
-export function isTextField(el) {
-    if (!el) return false;
-    if (el.isContentEditable) return true;
-    const name = el.localName;
-    if (name === 'textarea') return true;
-    if (name !== 'input') return false;
-    return !/^(button|checkbox|radio|range|color|file|submit|reset|image)$/i.test(el.type || '');
 }
 
 /** Scroll `el` to `value` on `axis` ('scrollTop' / 'scrollLeft') at once, even under smooth CSS scrolling. */

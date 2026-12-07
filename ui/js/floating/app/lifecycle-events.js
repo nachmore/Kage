@@ -15,7 +15,7 @@ import {
     WINDOW,
 } from './dependencies.js';
 import { presentOverlayWindow } from '../../shared/overlay-window.js';
-import { isMac } from '../../shared/shortcuts.js';
+import { isFindShortcut, isMac } from '../../shared/shortcuts.js';
 
 export const LifecycleEventsMethods = {
     _initializeExtensionsInBackground(_ts) {
@@ -170,6 +170,12 @@ export const LifecycleEventsMethods = {
         if (cmdOrCtrlPressed(e) && e.key === 'e') {
             e.preventDefault();
             this.handleExpandClick();
+            return;
+        }
+        // Ctrl/⌘+F — find: the full chat, with its find bar open
+        if (isFindShortcut(e)) {
+            e.preventDefault();
+            this.handleExpandClick({ find: true });
             return;
         }
         // Ctrl/⌘+L — clear/reset (the tray keeps only commands still

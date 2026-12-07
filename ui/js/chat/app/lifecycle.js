@@ -97,7 +97,7 @@ export function createLifecycleMixin(dependencies) {
             // have them yet.
             this.extensionToolController.startSteering();
 
-            this.elements.chatInput.focus();
+            this._focusChatInput();
 
             // RTL detection — flip input and message layout when first char is RTL
             const chatInputWrapper = this.elements.chatInput?.closest('.chat-input-wrapper');
@@ -308,7 +308,8 @@ export function createLifecycleMixin(dependencies) {
          * `>chats` (and the launcher's expand button / mascot double-click)
          * opens this window on the default session: the one the floating
          * launcher is on. The backend sends its id once the window is shown.
-         * Only the window the payload names acts on it.
+         * The launcher's Ctrl+F / ⌘F then opens the find bar too.
+         * Only the window the payload names acts on either.
          */
         _listenForOpenSession() {
             this.listen(EVT.CHAT_OPEN_SESSION, (event) => {
@@ -318,6 +319,21 @@ export function createLifecycleMixin(dependencies) {
                     console.error('[CHAT] Failed to open the default session:', e)
                 );
             });
+            this.listen(EVT.CHAT_OPEN_FIND, (event) => {
+                if (event?.payload?.label !== this.windowLabel) return;
+                this.findBar?.open();
+            });
+        }
+
+        /**
+         * Focus the chat input, unless the find bar has focus: a session
+         * switch landing (the launcher's Ctrl+F opens the bar first) or a
+         * reply finishing must not take it from the field.
+         */
+        _focusChatInput() {
+            const bar = this.findBar?.bar;
+            if (bar && !bar.hidden && bar.contains(document.activeElement)) return;
+            this.elements.chatInput.focus();
         }
 
         /** Show `sessionId`, the launcher's session, as this window's chat. */

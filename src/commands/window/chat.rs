@@ -110,6 +110,18 @@ pub fn show_floating_session_in_chat<R: tauri::Runtime>(app: &tauri::AppHandle<R
     }
 }
 
+/// Ask the main chat window to open its find bar (the launcher's Ctrl+F /
+/// ⌘F). Like `show_floating_session_in_chat`, the payload names its target
+/// window. Sent after that one, so the find bar opens on the session the
+/// window switches to.
+pub fn open_find_in_chat<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    use tauri::Emitter;
+    let payload = serde_json::json!({ "label": window_labels::MAIN });
+    if let Err(e) = app.emit_to(window_labels::MAIN, crate::events::CHAT_OPEN_FIND, payload) {
+        warn!("Failed to ask the chat window to open find: {e}");
+    }
+}
+
 /// Record this chat window as the most-recently-focused. Read by the
 /// single-instance handler and "show chat" affordances to decide which
 /// window to surface when the user has multiple open.

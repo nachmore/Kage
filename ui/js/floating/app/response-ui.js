@@ -705,9 +705,10 @@ export const ResponseUiMethods = {
         }
     },
 
-    async handleExpandClick() {
+    /** The full chat on this session; with `find`, its find bar open and focused. */
+    async handleExpandClick({ find = false } = {}) {
         try {
-            await this.invoke('open_chat_window', { showDefaultSession: true });
+            await this.invoke('open_chat_window', { showDefaultSession: true, openFind: find });
             await this.appWindow.hide();
         } catch (error) {
             console.error('Error opening chat window:', error);

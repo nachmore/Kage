@@ -50,7 +50,7 @@ export function createSessionActionsMixin(dependencies) {
                 this.elements.chatInput.disabled = false;
                 this.elements.chatInput.placeholder = t('chat.placeholder.type_message');
                 this.elements.sendBtn.disabled = false;
-                this.elements.chatInput.focus();
+                this._focusChatInput();
             };
 
             this.messages = [];

@@ -102,6 +102,11 @@ pub const SHOW_SESSIONS: &str = "show_sessions";
 /// target window, which is the only one that acts on it.
 pub const CHAT_OPEN_SESSION: &str = "chat_open_session";
 
+/// Open the main chat window's find bar (the launcher's Ctrl+F / ⌘F, via
+/// `open_chat_window`). Payload: `{ label }`, the target window, which is
+/// the only one that acts on it.
+pub const CHAT_OPEN_FIND: &str = "chat_open_find";
+
 /// Selection capture is on but can't run: macOS hasn't granted this build
 /// Accessibility (ad-hoc signed builds lose it on every update). Sent to
 /// the floating launcher on each show while that lasts; it says why the
@@ -256,6 +261,7 @@ mod tests {
             INLINE_ASSIST_ERROR,
             SHOW_SESSIONS,
             CHAT_OPEN_SESSION,
+            CHAT_OPEN_FIND,
             SELECTION_CAPTURE_UNAVAILABLE,
             CONTEXT_MENU_RENDER,
             CLIPBOARD_HISTORY_MODE,

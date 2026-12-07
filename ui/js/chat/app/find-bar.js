@@ -24,7 +24,13 @@
  */
 
 import { applyStaticTranslations, t } from '../../shared/i18n.js';
-import { cmdOrCtrlPressed, isMac, platformKeyLabel } from '../../shared/shortcuts.js';
+import {
+    cmdOrCtrlPressed,
+    isFindShortcut,
+    isMac,
+    letterOf,
+    platformKeyLabel,
+} from '../../shared/shortcuts.js';
 import { MATCH_LIMIT, createHighlighter } from '../../shared/find-highlight.js';
 import {
     COLLECT_LIMIT,
@@ -40,8 +46,6 @@ import {
     CHAT_FIND_SHOWN,
     CHAT_FIND_SKIP,
     foldEarlierItems,
-    isTextField,
-    letterOf,
     messageOf,
     scrollMatchIntoView,
     selectionIn,
@@ -308,11 +312,7 @@ export class ChatFindBar {
 
     _onDocumentKey(e) {
         if (e.defaultPrevented || e.altKey || this.host.blocked?.()) return;
-        const letter = letterOf(e);
-        if (letter === 'f' && !e.shiftKey && cmdOrCtrlPressed(e, this._mac)) {
-            // On a Mac, Ctrl+F in a text field moves the caret forward a
-            // character; ⌘F is find there.
-            if (this._mac && !e.metaKey && isTextField(e.target)) return;
+        if (isFindShortcut(e, this._mac)) {
             e.preventDefault();
             this.open();
             return;
@@ -325,7 +325,7 @@ export class ChatFindBar {
             return;
         }
         if (!this._open) return;
-        if (letter === 'g' && cmdOrCtrlPressed(e, this._mac)) {
+        if (letterOf(e) === 'g' && cmdOrCtrlPressed(e, this._mac)) {
             e.preventDefault();
             this._step(e.shiftKey ? -1 : 1);
         }

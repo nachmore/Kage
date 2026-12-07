@@ -307,7 +307,7 @@ export class ChatApp {
                 app.hideTypingIndicator();
                 app.isWaitingForResponse = false;
                 app.updateInputState();
-                app.elements.chatInput.focus();
+                app._focusChatInput();
                 app.scrollToBottom();
             },
             onPlanExecutionStart: () => {
@@ -321,7 +321,7 @@ export class ChatApp {
                 app.currentStreamingContent = '';
                 app.isWaitingForResponse = false;
                 app.updateInputState();
-                app.elements.chatInput.focus();
+                app._focusChatInput();
                 app.scrollToBottom();
                 app.loadSessions();
             },
@@ -437,7 +437,7 @@ export class ChatApp {
                 app.currentStreamingContent = '';
                 app.isWaitingForResponse = false;
                 app.updateInputState();
-                app.elements.chatInput.focus();
+                app._focusChatInput();
                 app.scrollToBottom();
 
                 if (app.speech && finalContent) {
@@ -545,7 +545,7 @@ export class ChatApp {
                 }
                 app.isWaitingForResponse = false;
                 app.updateInputState();
-                app.elements.chatInput.focus();
+                app._focusChatInput();
                 _resetDiagramFailures();
                 if (!online) app.showError(offlineMessage());
                 else {
@@ -605,7 +605,7 @@ export class ChatApp {
                 }
                 app.isWaitingForResponse = false;
                 app.updateInputState();
-                app.elements.chatInput.focus();
+                app._focusChatInput();
                 app.loadSessions();
             },
             flushPendingMarkdown: () => {

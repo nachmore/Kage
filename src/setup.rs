@@ -120,7 +120,7 @@ pub fn install_show_sessions_listener<R: tauri::Runtime>(app: &App<R>) {
             );
             if target_label == window_labels::MAIN {
                 if let Err(e) =
-                    crate::commands::window::open_chat_window(handle.clone(), None).await
+                    crate::commands::window::open_chat_window(handle.clone(), None, None).await
                 {
                     log::error!("Failed to open chat window from IPC signal: {}", e);
                 }
