@@ -214,6 +214,11 @@ export const LifecycleEventsMethods = {
         this.elements.input.addEventListener('keydown', (e) => this.handleKeyDown(e));
         this.elements.expandBtn.addEventListener('click', () => this.handleExpandClick());
         this.elements.floatingStopBtn.addEventListener('click', () => this.stopGenerating());
+        // theme.js marks the clock enabled (config load, window shown again)
+        // but leaves showing it to us.
+        this.elements.datetimeDisplay?.addEventListener('kage:datetime-enabled', () =>
+            this.updateDatetimeVisibility()
+        );
         document.addEventListener('click', (e) => this.handleOutsideClick(e));
 
         // Global keyboard shortcuts

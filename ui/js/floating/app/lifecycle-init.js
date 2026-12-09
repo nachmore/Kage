@@ -55,6 +55,9 @@ export const LifecycleInitMethods = {
         // the handler reads it lazily.)
         this._mascotTools = createToolActivityTracker();
         this.setupEventListeners();
+        // The theme's first apply may have marked the clock enabled before
+        // the listener above existed.
+        this.updateDatetimeVisibility();
         this.setupStreamingListeners();
         this.setupVisibilityTracking();
         this.setupNetworkMonitor();

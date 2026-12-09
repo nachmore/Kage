@@ -166,10 +166,13 @@ function applyDateTime(ui) {
         return;
     }
 
-    // Mark as config-enabled so updateDatetimeVisibility() in app.js
-    // knows the datetime should be visible when state allows.
+    // Mark as config-enabled and let the floating window decide whether it
+    // shows right now (updateDatetimeVisibility hides it while a reply is
+    // generating, so it never sits under the stop button). Never set
+    // display here: this also runs when the window is shown again, and
+    // forcing it visible put the clock under the stop button mid-reply.
     container.dataset.enabled = '1';
-    container.style.display = '';
+    container.dispatchEvent(new CustomEvent('kage:datetime-enabled'));
 
     const timeFormat = ui?.time_format || 'HH:mm';
     const dateFormat = ui?.date_format || 'ddd, MMM D';
