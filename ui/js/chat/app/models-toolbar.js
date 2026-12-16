@@ -6,7 +6,6 @@ export function createModelsToolbarMixin(dependencies) {
         sanitizeExtensionHtmlStatic,
         renderToolbarButtons,
         runToolbarHostEffect,
-        getConfig,
         parseContextPercent,
         drawContextRing,
     } = dependencies;
@@ -34,61 +33,10 @@ export function createModelsToolbarMixin(dependencies) {
             drawContextRing(document.getElementById('contextRing'), percent);
         }
 
-        // --- Auto-Compact ---
-
-        async maybeAutoCompact(percent) {
-            // Don't kick off a second compaction while one is in flight.
-            // `_isCompacting` is now cleared by the `compaction_status`
-            // "completed" listener — not immediately after the slash-command
-            // RPC returns — so the gate covers the agent's actual work.
-            if (this._isCompacting) return;
-
-            try {
-                const config = await getConfig(this.invoke);
-                const threshold = config.acp?.agent?.auto_compact_threshold ?? 90;
-                if (threshold === 0 || percent < threshold) return;
-            } catch {
-                return;
-            }
-
-            // Don't auto-compact on the same value twice. Some agents (kiro)
-            // report the same context-usage value before and after a
-            // compaction round when the metric they expose is cumulative
-            // (e.g. lifetime tokens) rather than live in-flight tokens. In
-            // that case retrying immediately just loops forever — request a
-            // change before the next attempt. Slack of 1pp guards float
-            // jitter; the threshold itself remains the gate for *whether* to
-            // compact at all.
-            if (
-                this._lastAutoCompactedAt != null &&
-                Math.abs(percent - this._lastAutoCompactedAt) < 1
-            ) {
-                return;
-            }
-
-            this._isCompacting = true;
-            // Remember which session owns the gate: the user may switch away
-            // before its terminal `compaction_status` arrives, and that event
-            // must still release the gate.
-            this._compactingSessionId = this.activeSessionId;
-            this._lastAutoCompactedAt = percent;
-            try {
-                await this.invoke('execute_slash_command', {
-                    sessionId: this.activeSessionId,
-                    command: 'compact',
-                    args: {},
-                });
-            } catch (e) {
-                console.error('[COMPACT] Auto-compact failed:', e);
-                this.hideCompactingNotice('Auto-compact failed');
-                // Slash-command path failed — release the gate now since we
-                // won't get a `compaction_status` "completed" event.
-                this._isCompacting = false;
-                this._compactingSessionId = null;
-            }
-            // On success, `_isCompacting` stays true until the
-            // `compaction_status` "completed" notification clears it.
-        }
+        // --- Compaction notices ---
+        // Auto-compaction itself runs in the backend (src/auto_compact.rs),
+        // after a turn ends, for every session; this window only shows the
+        // agent's compaction/status.
 
         showCompactingNotice() {
             let notice = document.getElementById('compactingNotice');

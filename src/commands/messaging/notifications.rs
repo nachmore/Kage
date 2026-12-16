@@ -421,6 +421,15 @@ pub fn setup_notification_handler(
                     );
                 }
                 "metadata" => {
+                    let params = notification.get("params");
+                    if let (Some(sid), Some(pct)) = (
+                        params.and_then(|p| p.get("sessionId")).and_then(|v| v.as_str()),
+                        params
+                            .and_then(|p| p.get("contextUsagePercentage"))
+                            .and_then(|v| v.as_f64()),
+                    ) {
+                        crate::auto_compact::record_usage(sid, pct);
+                    }
                     crate::event_targets::emit_to_chat_hosts(
                         &app_handle,
                         "context_metadata",
@@ -433,6 +442,18 @@ pub fn setup_notification_handler(
                         .and_then(|s| s.get("type"))
                         .and_then(|t| t.as_str())
                     {
+                        if let Some(sid) = notification
+                            .get("params")
+                            .and_then(|p| p.get("sessionId"))
+                            .and_then(|v| v.as_str())
+                        {
+                            match status {
+                                "started" => crate::auto_compact::record_compaction(sid, true),
+                                "completed" | "failed" | "error" | "cancelled" | "canceled"
+                                | "aborted" => crate::auto_compact::record_compaction(sid, false),
+                                _ => {}
+                            }
+                        }
                         let (lock, cvar) = &*compacting;
                         let mut is_compacting = lock.lock_or_recover();
                         match status {

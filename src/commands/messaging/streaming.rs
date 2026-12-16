@@ -62,6 +62,8 @@ pub async fn send_message_streaming<R: tauri::Runtime>(
     // mid-turn reads the user's message from here. Cleared in the same
     // epilogues that clear the originator entry.
     acp.client.set_in_flight_prompt(&session_id, &message);
+    // Snapshot context use so the turn's growth can be measured when it ends.
+    crate::auto_compact::on_turn_started(&session_id);
 
     // Tell chat hosts a user turn just started on this session so they
     // can badge it in the sidebar even when they're viewing another
@@ -296,6 +298,15 @@ pub async fn send_message_streaming<R: tauri::Runtime>(
             app_for_send.clone(),
             client_arc.clone(),
             session_cache_for_send.clone(),
+            active_session_id.clone(),
+        );
+
+        // Compact in the background now if the next turn would likely
+        // need it (auto_compact.rs). Waits for auto-steering below to
+        // finish with the session first.
+        crate::auto_compact::after_turn(
+            client_arc.clone(),
+            config_arc.clone(),
             active_session_id.clone(),
         );
 

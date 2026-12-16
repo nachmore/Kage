@@ -317,42 +317,16 @@ export function createStreamListenersMixin(dependencies) {
                 this.elements.contextPercent.textContent = rounded + '%';
                 document.getElementById('contextIndicator').title = rounded + '% context used';
                 this.drawContextRing(rounded);
-                this.maybeAutoCompact(rounded);
             });
 
             // Compaction status from ACP notifications (works for both auto and manual /compact)
-            const TERMINAL_COMPACTION_STATUSES = new Set([
-                'completed',
-                'failed',
-                'error',
-                'cancelled',
-                'canceled',
-                'aborted',
-            ]);
             this.listen(EVT.COMPACTION_STATUS, (event) => {
                 const status = event.payload?.params?.status?.type;
-                // Release the auto-compact gate before the foreign-session
-                // filter: if the user switched away mid-compaction, the
-                // owning session's terminal event is "foreign" now, and
-                // dropping it would leave the gate stuck for this window.
-                const sid = event?.payload?.params?.sessionId;
-                if (
-                    TERMINAL_COMPACTION_STATUSES.has(status) &&
-                    (!sid || sid === this._compactingSessionId)
-                ) {
-                    this._isCompacting = false;
-                    this._compactingSessionId = null;
-                }
                 if (isForeignSession(event)) return;
                 if (status === 'started') {
                     this.showCompactingNotice();
                 } else if (status === 'completed') {
                     this.hideCompactingNotice(t('chat.compaction.completed'));
-                    // Compaction is fully done — release the auto-compact
-                    // gate so the next *changed* metric can trigger another
-                    // round if needed. Set after hideCompactingNotice so the
-                    // UI settles before we'd accept another trigger.
-                    this._isCompacting = false;
                 }
             });
 

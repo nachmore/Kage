@@ -190,7 +190,9 @@ pub struct AgentConfig {
     /// Working directory for the agent — it will have access to files under this path
     #[serde(default)]
     pub working_directory: Option<String>,
-    /// Auto-compact threshold (0-100). When context usage >= this %, auto-send /compact. 0 = disabled.
+    /// Auto-compact threshold (0-100). After a turn, Kage compacts in the
+    /// background when context usage is at this %, or one more turn like the
+    /// recent ones would reach it (`auto_compact.rs`). 0 = disabled.
     #[serde(default = "default_auto_compact_threshold")]
     pub auto_compact_threshold: u32,
     /// macOS/Linux: give the agent (and the MCP servers it starts) the
