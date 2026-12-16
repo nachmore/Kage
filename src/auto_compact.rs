@@ -14,15 +14,20 @@
 //! This runs in the backend so it covers every session — the launcher's as
 //! well as the chat window's — whether or not a window is showing it.
 //!
-//! Guards:
+//! Guards (it must never stack on a compaction that just happened):
 //! - Only after a user turn completes, never mid-turn, and only once the
 //!   session is idle (auto-steering may still prompt it right after a turn).
 //!   A new user turn on the session cancels a pending check.
-//! - One compaction per session at a time.
-//! - Some agents report a cumulative figure that compaction doesn't lower.
-//!   Usage that didn't drop after a compaction turns off the look-ahead for
-//!   that session, and the at-threshold path only fires again once the
-//!   figure has moved, so it can't loop.
+//! - One compaction per session at a time, ours or the agent's own.
+//! - Not after a turn in which any compaction ran (agents like kiro compact
+//!   on their own mid-turn), and not until the agent has reported usage
+//!   again after the last compaction ended: the figure before that is stale.
+//! - A compaction that didn't lower usage means the figure is cumulative
+//!   (or stale): auto-compaction stays off for that session until a figure
+//!   actually falls. It never fires twice on the same value.
+//! - The look-ahead uses the average of the last few turns, needs at least
+//!   two of them, and only applies within `LOOKAHEAD_WINDOW` of the
+//!   threshold, so one huge turn can't compact a half-empty context.
 
 use crate::acp_client::AcpClient;
 use crate::config::Config;
@@ -34,13 +39,17 @@ use std::time::{Duration, Instant};
 
 /// Per-turn growth samples kept per session.
 const GROWTH_SAMPLES: usize = 3;
+/// Samples needed before looking ahead at all.
+const MIN_GROWTH_SAMPLES: usize = 2;
+/// Look ahead only when usage is within this many points of the threshold.
+const LOOKAHEAD_WINDOW: f64 = 15.0;
 /// After a turn ends, give the agent a moment to send its final metadata.
 const SETTLE_DELAY: Duration = Duration::from_millis(1500);
 /// Wait at most this long for the session to go idle before giving up.
 const IDLE_WAIT: Duration = Duration::from_secs(120);
 const IDLE_POLL: Duration = Duration::from_millis(500);
 /// A compaction that didn't lower usage by at least this much is treated as
-/// ineffective (a cumulative figure).
+/// ineffective (a cumulative or stale figure).
 const MIN_EFFECTIVE_DROP: f64 = 5.0;
 /// Float jitter allowed when asking whether usage has moved.
 const SAME_VALUE_SLACK: f64 = 1.0;
@@ -56,12 +65,18 @@ struct SessionUsage {
     /// Bumped by every user turn start; a pending check for an older
     /// generation is dropped.
     generation: u64,
-    /// A `/compact` we sent is running.
+    /// A compaction (ours or the agent's) is running.
     compacting: bool,
+    /// A compaction ran during the current turn.
+    compacted_this_turn: bool,
+    /// Usage when the last compaction started.
+    pct_before_compaction: Option<f64>,
+    /// A compaction ended and the agent hasn't reported usage since.
+    awaiting_fresh_usage: bool,
     /// Usage when we last sent `/compact`.
     compacted_at_pct: Option<f64>,
-    /// Usage didn't fall after a compaction: the look-ahead is off.
-    lookahead_off: bool,
+    /// The last compaction didn't lower usage: hands off until it falls.
+    ineffective: bool,
 }
 
 static SESSIONS: LazyLock<Mutex<HashMap<String, SessionUsage>>> =
@@ -78,29 +93,32 @@ pub enum Decision {
 
 /// Whether to compact now. Pure, so it can be tested on its own.
 fn decide(u: &SessionUsage, threshold: u32) -> Decision {
-    if threshold == 0 || u.compacting {
+    if threshold == 0
+        || u.compacting
+        || u.compacted_this_turn
+        || u.awaiting_fresh_usage
+        || u.ineffective
+    {
         return Decision::Skip;
     }
     let Some(pct) = u.pct else {
         return Decision::Skip;
     };
     let threshold = f64::from(threshold.min(100));
-    // Never twice on the same figure: a cumulative metric would loop.
-    let unchanged = u
-        .compacted_at_pct
-        .is_some_and(|at| (pct - at).abs() < SAME_VALUE_SLACK);
-    if unchanged {
+    // Never twice on the same figure.
+    if u.compacted_at_pct
+        .is_some_and(|at| (pct - at).abs() < SAME_VALUE_SLACK)
+    {
         return Decision::Skip;
     }
     if pct >= threshold {
         return Decision::AtThreshold;
     }
-    if u.lookahead_off {
+    if u.growth.len() < MIN_GROWTH_SAMPLES || pct < threshold - LOOKAHEAD_WINDOW {
         return Decision::Skip;
     }
-    // The biggest recent turn: a cautious guess at the next one.
-    let next_turn = u.growth.iter().copied().fold(0.0_f64, f64::max);
-    if next_turn > 0.0 && pct + next_turn >= threshold {
+    let next_turn = u.growth.iter().sum::<f64>() / u.growth.len() as f64;
+    if pct + next_turn >= threshold {
         return Decision::Ahead;
     }
     Decision::Skip
@@ -113,28 +131,47 @@ pub fn record_usage(session_id: &str, pct: f64) {
     }
     let mut sessions = SESSIONS.lock_or_recover();
     let u = sessions.entry(session_id.to_string()).or_default();
-    // The first figure after one of our compactions tells us whether it
-    // worked. One that didn't fall is cumulative: stop looking ahead.
-    if let Some(at) = u.compacted_at_pct {
-        if !u.compacting && u.pct == Some(at) && pct > at - MIN_EFFECTIVE_DROP {
-            if !u.lookahead_off {
-                info!(
-                    "Auto-compact: usage on {} didn't fall after compaction ({:.1}% -> {:.1}%); look-ahead off for this session",
-                    session_id, at, pct
-                );
+    if !u.compacting {
+        // The first figure after a compaction tells us whether it worked.
+        if u.awaiting_fresh_usage {
+            u.awaiting_fresh_usage = false;
+            if let Some(before) = u.pct_before_compaction {
+                let worked = pct <= before - MIN_EFFECTIVE_DROP;
+                if !worked && !u.ineffective {
+                    info!(
+                        "Auto-compact: usage on {} didn't fall after compaction ({:.1}% -> {:.1}%); off for this session until it does",
+                        session_id, before, pct
+                    );
+                }
+                u.ineffective = !worked;
             }
-            u.lookahead_off = true;
+        } else if u.ineffective
+            && u.pct_before_compaction
+                .is_some_and(|before| pct <= before - MIN_EFFECTIVE_DROP)
+        {
+            u.ineffective = false;
         }
     }
     u.pct = Some(pct);
 }
 
-/// A compaction on `session_id` started or ended (`compaction/status`).
-/// Tracks ours and the agent's own, so we don't start a second one.
+/// A compaction on `session_id` started or ended (`compaction/status`),
+/// ours or one the agent started itself.
 pub fn record_compaction(session_id: &str, running: bool) {
     let mut sessions = SESSIONS.lock_or_recover();
     let u = sessions.entry(session_id.to_string()).or_default();
-    u.compacting = running;
+    if running {
+        if !u.compacting {
+            u.pct_before_compaction = u.pct;
+        }
+        u.compacting = true;
+    } else {
+        if u.compacting {
+            u.awaiting_fresh_usage = true;
+        }
+        u.compacting = false;
+    }
+    u.compacted_this_turn = true;
 }
 
 /// A user turn is starting on `session_id`.
@@ -143,6 +180,7 @@ pub fn on_turn_started(session_id: &str) {
     let u = sessions.entry(session_id.to_string()).or_default();
     u.generation += 1;
     u.turn_start_pct = u.pct;
+    u.compacted_this_turn = false;
 }
 
 /// Record the finished turn's growth; returns the generation a check
@@ -152,8 +190,8 @@ fn on_turn_completed(session_id: &str) -> u64 {
     let u = sessions.entry(session_id.to_string()).or_default();
     if let (Some(start), Some(end)) = (u.turn_start_pct.take(), u.pct) {
         let grew = end - start;
-        // A drop means the agent compacted mid-turn; that's no turn size.
-        if grew > 0.0 {
+        // A turn with a compaction in it says nothing about turn size.
+        if grew > 0.0 && !u.compacted_this_turn {
             u.growth.push(grew);
             if u.growth.len() > GROWTH_SAMPLES {
                 u.growth.remove(0);
@@ -176,8 +214,16 @@ fn claim(session_id: &str, generation: u64, threshold: u32) -> Option<(Decision,
     }
     let pct = u.pct?;
     u.compacting = true;
+    u.pct_before_compaction = Some(pct);
     u.compacted_at_pct = Some(pct);
     Some((d, pct))
+}
+
+/// Our `/compact` never ran (refused, failed, or disconnected).
+fn release_claim(session_id: &str) {
+    if let Some(u) = SESSIONS.lock_or_recover().get_mut(session_id) {
+        u.compacting = false;
+    }
 }
 
 fn still_current(session_id: &str, generation: u64) -> bool {
@@ -212,7 +258,7 @@ pub fn after_turn(client: Arc<AcpClient>, config: Arc<Mutex<Config>>, session_id
                 return;
             };
             if !client.is_connected() {
-                record_compaction(&session_id, false);
+                release_claim(&session_id);
                 return;
             }
             info!(
@@ -238,11 +284,11 @@ pub fn after_turn(client: Arc<AcpClient>, config: Arc<Mutex<Config>>, session_id
                         session_id,
                         resp.error.map(|e| e.message).unwrap_or_default()
                     );
-                    record_compaction(&session_id, false);
+                    release_claim(&session_id);
                 }
                 Err(e) => {
                     warn!("Auto-compact on {} failed: {}", session_id, e);
-                    record_compaction(&session_id, false);
+                    release_claim(&session_id);
                 }
             }
         });
@@ -263,9 +309,16 @@ mod tests {
         }
     }
 
+    /// One user turn: usage goes from whatever it was to `end`.
+    fn turn(sid: &str, end: f64) -> u64 {
+        on_turn_started(sid);
+        record_usage(sid, end);
+        on_turn_completed(sid)
+    }
+
     #[test]
     fn off_when_threshold_is_zero() {
-        assert_eq!(decide(&usage(99.0, &[10.0]), 0), Decision::Skip);
+        assert_eq!(decide(&usage(99.0, &[10.0, 10.0]), 0), Decision::Skip);
     }
 
     #[test]
@@ -274,15 +327,17 @@ mod tests {
     }
 
     #[test]
-    fn compacts_ahead_when_the_next_turn_would_cross() {
-        assert_eq!(decide(&usage(78.0, &[3.0, 12.0, 4.0]), 90), Decision::Ahead);
+    fn compacts_ahead_when_an_average_turn_would_cross() {
+        assert_eq!(decide(&usage(82.0, &[6.0, 10.0]), 90), Decision::Ahead);
     }
 
     #[test]
     fn leaves_room_alone() {
-        assert_eq!(decide(&usage(60.0, &[3.0, 5.0]), 90), Decision::Skip);
-        // No history: no guess.
-        assert_eq!(decide(&usage(89.0, &[]), 90), Decision::Skip);
+        assert_eq!(decide(&usage(80.0, &[3.0, 5.0]), 90), Decision::Skip);
+        // One sample is no pattern.
+        assert_eq!(decide(&usage(85.0, &[10.0]), 90), Decision::Skip);
+        // One huge turn doesn't compact a half-empty context.
+        assert_eq!(decide(&usage(60.0, &[40.0, 40.0]), 90), Decision::Skip);
     }
 
     #[test]
@@ -302,55 +357,73 @@ mod tests {
     }
 
     #[test]
-    fn a_compaction_that_did_not_lower_usage_turns_off_look_ahead() {
-        let sid = "test-ineffective";
-        record_usage(sid, 80.0);
-        on_turn_started(sid);
+    fn not_after_the_agent_compacted_on_its_own_mid_turn() {
+        // kiro compacts mid-turn; the old chat-window code then compacted
+        // again as soon as the turn ended.
+        let sid = "test-agent-compacted";
         record_usage(sid, 85.0);
-        let generation = on_turn_completed(sid);
-        assert_eq!(
-            claim(sid, generation, 90).map(|c| c.0),
-            Some(Decision::Ahead)
-        );
-        record_compaction(sid, false);
-        // Cumulative figure: still 85 after compacting.
-        record_usage(sid, 85.5);
         on_turn_started(sid);
-        record_usage(sid, 88.0);
+        record_usage(sid, 93.0);
+        record_compaction(sid, true);
+        record_compaction(sid, false);
         let generation = on_turn_completed(sid);
         assert_eq!(claim(sid, generation, 90), None);
     }
 
     #[test]
-    fn an_effective_compaction_keeps_look_ahead() {
-        let sid = "test-effective";
-        record_usage(sid, 80.0);
-        on_turn_started(sid);
-        record_usage(sid, 85.0);
-        let generation = on_turn_completed(sid);
-        assert!(claim(sid, generation, 90).is_some());
+    fn waits_for_a_fresh_figure_after_a_compaction() {
+        let sid = "test-fresh";
+        record_usage(sid, 95.0);
+        record_compaction(sid, true);
         record_compaction(sid, false);
-        record_usage(sid, 20.0);
-        let u = SESSIONS.lock_or_recover().get(sid).cloned().unwrap();
-        assert!(!u.lookahead_off);
+        let generation = turn_without_usage(sid);
+        // Still 95 on the books, but that's from before the compaction.
+        assert_eq!(claim(sid, generation, 90), None);
+    }
+
+    fn turn_without_usage(sid: &str) -> u64 {
+        on_turn_started(sid);
+        on_turn_completed(sid)
+    }
+
+    #[test]
+    fn a_compaction_that_did_not_lower_usage_turns_it_off() {
+        let sid = "test-ineffective";
+        record_usage(sid, 92.0);
+        let generation = turn(sid, 93.0);
+        assert_eq!(
+            claim(sid, generation, 90).map(|c| c.0),
+            Some(Decision::AtThreshold)
+        );
+        record_compaction(sid, true);
+        record_compaction(sid, false);
+        // Cumulative figure: no lower after compacting.
+        record_usage(sid, 93.5);
+        let generation = turn(sid, 96.0);
+        assert_eq!(claim(sid, generation, 90), None);
+        // A figure that does fall turns it back on.
+        record_usage(sid, 30.0);
+        let generation = turn(sid, 95.0);
+        assert!(claim(sid, generation, 90).is_some());
     }
 
     #[test]
     fn a_new_turn_cancels_a_pending_check() {
         let sid = "test-superseded";
         record_usage(sid, 95.0);
-        on_turn_started(sid);
-        let generation = on_turn_completed(sid);
+        let generation = turn_without_usage(sid);
         on_turn_started(sid);
         assert_eq!(claim(sid, generation, 90), None);
     }
 
     #[test]
-    fn a_turn_that_shrank_is_no_growth_sample() {
+    fn a_turn_with_a_compaction_is_no_growth_sample() {
         let sid = "test-shrank";
         record_usage(sid, 70.0);
         on_turn_started(sid);
-        record_usage(sid, 30.0);
+        record_compaction(sid, true);
+        record_compaction(sid, false);
+        record_usage(sid, 75.0);
         on_turn_completed(sid);
         let u = SESSIONS.lock_or_recover().get(sid).cloned().unwrap();
         assert!(u.growth.is_empty());
