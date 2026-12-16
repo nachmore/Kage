@@ -109,6 +109,7 @@ export const UiStateMethods = {
         const started = performance.now();
         el.textContent = '';
         const tick = () => {
+            this._unpauseIfShown();
             const secs = Math.floor((performance.now() - started) / 1000);
             // Don't distract on fast turns; only surface once it's notably slow.
             if (secs < 3) {
@@ -123,6 +124,33 @@ export const UiStateMethods = {
         };
         tick();
         this._elapsedTimer = setInterval(tick, 1000);
+    },
+
+    /**
+     * Self-heal for frozen loading dots. Hiding the launcher pauses every CSS
+     * animation (and the mascot), and only a focus or visibilitychange on a
+     * shown window undoes it. Some shows deliver neither in a usable order
+     * (focus before the window reports visible, a show that never takes
+     * focus), which left the dots sitting still while this timer kept
+     * counting. While a request runs, each tick asks whether the window is
+     * actually on screen and, if so, unpauses. One IPC a second, only while
+     * paused and thinking.
+     */
+    async _unpauseIfShown() {
+        const root = document.documentElement;
+        if (!root.classList.contains('animations-paused') || this._unpauseCheckInFlight) return;
+        this._unpauseCheckInFlight = true;
+        try {
+            const visible = await this.appWindow.isVisible();
+            if (visible && this._elapsedTimer) {
+                root.classList.remove('animations-paused');
+                window._kageMascot?.resume?.();
+            }
+        } catch {
+            // Can't tell; leave it to the focus/visibility handlers.
+        } finally {
+            this._unpauseCheckInFlight = false;
+        }
     },
 
     _stopElapsedTimer() {

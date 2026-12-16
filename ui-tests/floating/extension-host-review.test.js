@@ -269,4 +269,27 @@ describe('floating extension host review regressions', () => {
         expect(resume).toHaveBeenCalled();
         delete window._kageMascot;
     });
+
+    it('a launcher shown mid-request without a usable focus unpauses on the next elapsed tick', async () => {
+        const resume = vi.fn();
+        window._kageMascot = { resume, signal: vi.fn() };
+        let visible = false;
+        const app = {
+            ...UiStateMethods,
+            elements: { loadingElapsed: document.createElement('span') },
+            appWindow: { isVisible: vi.fn(async () => visible) },
+        };
+        app._startElapsedTimer();
+        // Hidden mid-request: the hide paused everything.
+        document.documentElement.classList.add('animations-paused');
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(document.documentElement.classList.contains('animations-paused')).toBe(true);
+        // Shown again, but no focus event unpaused it.
+        visible = true;
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(document.documentElement.classList.contains('animations-paused')).toBe(false);
+        expect(resume).toHaveBeenCalled();
+        app._stopElapsedTimer();
+        delete window._kageMascot;
+    });
 });
