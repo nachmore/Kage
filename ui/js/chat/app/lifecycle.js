@@ -1,5 +1,7 @@
 import { installFileTextBroker, isWindowShown } from '../../shared/extension-file-text.js';
 import { EVT } from '../../shared/events.js';
+import { installComposerUndo } from '../../shared/composer-undo.js';
+import { isMac } from '../../shared/shortcuts.js';
 import { HOST_FEATURE_FILE_TEXT, HOST_FEATURE_VIEWS } from '../../shared/extension-sandbox-host.js';
 
 export function createLifecycleMixin(dependencies) {
@@ -548,6 +550,13 @@ export function createLifecycleMixin(dependencies) {
 
             // Drag-and-drop for files on the main chat area
             setupDragDrop(this.elements.chatMain, this.elements.chatMain, this.attachmentManager);
+
+            // ⌘Z/Ctrl+Z undoes attachments and typing in the order they happened.
+            this.composerUndo = installComposerUndo(
+                this.elements.chatInput,
+                this.attachmentManager,
+                { isMac: isMac() }
+            );
 
             // Re-render previews when attachments change
             this.attachmentManager.onChange((attachments) => {

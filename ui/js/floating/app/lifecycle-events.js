@@ -15,6 +15,7 @@ import {
     WINDOW,
 } from './dependencies.js';
 import { presentOverlayWindow } from '../../shared/overlay-window.js';
+import { installComposerUndo } from '../../shared/composer-undo.js';
 import { isFindShortcut, isMac } from '../../shared/shortcuts.js';
 
 export const LifecycleEventsMethods = {
@@ -228,6 +229,11 @@ export const LifecycleEventsMethods = {
         this.elements.input.addEventListener('paste', (e) =>
             handlePasteEvent(e, this.attachmentManager)
         );
+
+        // ⌘Z/Ctrl+Z undoes attachments and typing in the order they happened.
+        this.composerUndo = installComposerUndo(this.elements.input, this.attachmentManager, {
+            isMac: isMac(),
+        });
 
         // Re-render previews when attachments change and resize window
         this.attachmentManager.onChange((attachments) => {

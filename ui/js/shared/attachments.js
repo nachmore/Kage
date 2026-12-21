@@ -20,12 +20,25 @@ export class AttachmentManager {
         this.onChangeCallbacks = [];
     }
 
+    /**
+     * `cb(attachments, reason)`, reason: 'add' | 'remove' | 'clear' |
+     * 'restore' (composer undo/redo). Returns an unsubscribe function.
+     */
     onChange(cb) {
         this.onChangeCallbacks.push(cb);
+        return () => {
+            this.onChangeCallbacks = this.onChangeCallbacks.filter((c) => c !== cb);
+        };
     }
 
-    _notify() {
-        for (const cb of this.onChangeCallbacks) cb(this.attachments);
+    _notify(reason) {
+        for (const cb of this.onChangeCallbacks) cb(this.attachments, reason);
+    }
+
+    /** Put back a list from an earlier snapshot (composer undo/redo). */
+    restore(attachments) {
+        this.attachments = [...attachments];
+        this._notify('restore');
     }
 
     /** Add an image from a base64 data string */
@@ -37,7 +50,7 @@ export class AttachmentManager {
             mimeType,
             previewUrl: previewUrl || `data:${mimeType};base64,${base64Data}`,
         });
-        this._notify();
+        this._notify('add');
         return true;
     }
 
@@ -51,16 +64,15 @@ export class AttachmentManager {
             name: fileName,
             mimeType: mimeType || guessMimeType(fileName),
         });
-        this._notify();
+        this._notify('add');
         return true;
     }
 
     removeAt(index) {
-        const removed = this.attachments.splice(index, 1);
-        if (removed[0]?.previewUrl?.startsWith('blob:')) {
-            URL.revokeObjectURL(removed[0].previewUrl);
-        }
-        this._notify();
+        // Not revoking a blob: preview here: undo can bring it back. clear()
+        // (a send) ends the history and revokes them.
+        this.attachments.splice(index, 1);
+        this._notify('remove');
     }
 
     clear() {
@@ -68,7 +80,7 @@ export class AttachmentManager {
             if (att.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(att.previewUrl);
         }
         this.attachments = [];
-        this._notify();
+        this._notify('clear');
     }
 
     hasAttachments() {
